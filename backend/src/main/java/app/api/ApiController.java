@@ -21,18 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class ApiController {
 
-  /**
-   * Create an account with email and password (both required, email unique); hashes password and
-   * returns a session token.
-   */
-  @Operation(
-      operationId = "post_auth_signup",
-      summary = "Create an account with email and password (both required, email unique); hashes password and returns a session token.")
-  @PostMapping("/auth/signup")
-  public Map<String, String> postAuthSignup() {
-    return Stubs.notImplemented("POST /auth/signup");
-  }
-
   /** Verify credentials and start a server-side session; generic message on mismatch. */
   @Operation(
       operationId = "post_auth_signin",
