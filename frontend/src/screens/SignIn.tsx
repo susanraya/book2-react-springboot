@@ -6,13 +6,14 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { setSessionToken } from "@/lib/api";
 
 const { Button, Input, Label } = UI;
 
 const { Check, X, Clock, AlertCircle, CheckCircle } = Icons;
 
 const PRODUCT = "Marginalia";
-const DEMO_EMAIL = "susan.raya@quorq.ai";
 
 const NOTICE = {
   title: "Your session ended",
@@ -88,7 +89,7 @@ export default function Screen() {
     if (fieldErrors[key]) setFieldErrors((e) => ({ ...e, [key]: "" }));
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     if (busy) return;
 
@@ -112,28 +113,37 @@ export default function Screen() {
     }
 
     setStatus("signing-in");
-    timers.current.push(
-      setTimeout(() => {
-        const ok = email.toLowerCase() === DEMO_EMAIL && values.password.length >= 8;
-        if (ok) {
-          setStatus("signed-in");
-          timers.current.push(setTimeout(() => navigate("shelves"), 850));
-        } else {
-          setStatus("idle");
-          setFormError(
-            "That email and password do not match an account. Your email is still in the field, try the password again.",
-          );
-          timers.current.push(
-            setTimeout(() => {
-              if (passwordRef.current) {
-                passwordRef.current.focus();
-                passwordRef.current.select();
-              }
-            }, 0),
-          );
-        }
-      }, 800),
-    );
+
+    function failWithGenericMessage(message) {
+      setStatus("idle");
+      setFormError(message);
+      timers.current.push(
+        setTimeout(() => {
+          if (passwordRef.current) {
+            passwordRef.current.focus();
+            passwordRef.current.select();
+          }
+        }, 0),
+      );
+    }
+
+    try {
+      const { data, error } = await api.POST("/auth/signin", {
+        body: { email, password: values.password },
+      });
+
+      if (error) {
+        failWithGenericMessage(error.message || "Invalid email or password.");
+        return;
+      }
+
+      const token = data && data.sessionToken;
+      if (token) setSessionToken(token);
+      setStatus("signed-in");
+      timers.current.push(setTimeout(() => navigate("shelves"), 850));
+    } catch (err) {
+      failWithGenericMessage("We could not reach the server. Try again.");
+    }
   }
 
   const inputStyle = {
@@ -396,8 +406,7 @@ export default function Screen() {
                   className="mt-[8px] text-[13px] leading-relaxed"
                   style={{ color: brand.neutralColor }}
                 >
-                  This version has no password reset. In the prototype, sign in as {DEMO_EMAIL} with{" "}
-                  &lt;any-password-of-eight-or-more&gt;.
+                  This version has no password reset.
                 </p>
               </form>
             )}

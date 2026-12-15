@@ -170,11 +170,15 @@ export interface components {
         };
         ApiError: {
             /** @enum {string} */
-            code?: "EMAIL_ALREADY_REGISTERED" | "VALIDATION_REQUIRED_FIELDS";
+            code?: "EMAIL_ALREADY_REGISTERED" | "VALIDATION_REQUIRED_FIELDS" | "INVALID_CREDENTIALS";
             message?: string;
         };
         SignupResponse: {
             sessionToken?: string;
+        };
+        SignInRequest: {
+            email: string;
+            password: string;
         };
     };
     responses: never;
@@ -348,17 +352,28 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignInRequest"];
+            };
+        };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Email and password are both required. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The email and password do not match a registered account. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

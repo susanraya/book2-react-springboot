@@ -2,6 +2,8 @@ package app.auth;
 
 import app.api.ApiException;
 import app.api.ErrorCode;
+import app.auth.dto.SignInRequest;
+import app.auth.dto.SignInResponse;
 import app.model.Session;
 import app.model.SessionRepository;
 import app.model.User;
@@ -51,15 +53,39 @@ public class AuthService {
     user.setCreatedAt(LocalDateTime.now());
     user = userRepository.save(user);
 
+    Session session = createSession(user);
+    return new SignupResponse(session.getToken());
+  }
+
+  /**
+   * Verify credentials and start a server-side session; a generic error on any mismatch, so an
+   * unregistered email cannot be told apart from a wrong password.
+   */
+  @Transactional
+  public SignInResponse signIn(SignInRequest request) {
+    String email = request.email() == null ? null : request.email().trim();
+    String password = request.password();
+    if (email == null || email.isBlank() || password == null || password.isBlank()) {
+      throw new ApiException(ErrorCode.VALIDATION_REQUIRED_FIELDS);
+    }
+
+    User user = userRepository.findByEmail(email).orElse(null);
+    if (user == null || !passwordEncoder.matches(password, user.getPasswordHash())) {
+      throw new ApiException(ErrorCode.INVALID_CREDENTIALS);
+    }
+
+    Session session = createSession(user);
+    return new SignInResponse(session.getToken());
+  }
+
+  private Session createSession(User user) {
     Session session = new Session();
     session.setToken(generateToken());
     session.setUser(user);
     LocalDateTime now = LocalDateTime.now();
     session.setCreatedAt(now);
     session.setExpiresAt(now.plusDays(SESSION_DURATION_DAYS));
-    sessionRepository.save(session);
-
-    return new SignupResponse(session.getToken());
+    return sessionRepository.save(session);
   }
 
   private String generateToken() {
