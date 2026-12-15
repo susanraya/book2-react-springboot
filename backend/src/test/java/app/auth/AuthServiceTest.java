@@ -3,6 +3,7 @@ package app.auth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -137,5 +138,26 @@ class AuthServiceTest {
         .isInstanceOf(ApiException.class)
         .extracting(ex -> ((ApiException) ex).getCode())
         .isEqualTo(ErrorCode.INVALID_CREDENTIALS);
+  }
+
+  @Test
+  void testAc006SignOutDeletesTheSessionSoItStopsGrantingAccess() {
+    Session session = new Session();
+    session.setToken("a-valid-session-token");
+
+    var response = authService.signOut(session);
+
+    assertThat(response.signedOut()).isTrue();
+    verify(sessionRepository).deleteById("a-valid-session-token");
+  }
+
+  @Test
+  void testAc006SignOutNeverSavesAReplacementSession() {
+    Session session = new Session();
+    session.setToken("another-session-token");
+
+    authService.signOut(session);
+
+    verify(sessionRepository, never()).save(any(Session.class));
   }
 }

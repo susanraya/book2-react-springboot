@@ -4,10 +4,13 @@ import app.Stubs;
 import app.auth.AuthService;
 import app.auth.dto.SignInRequest;
 import app.auth.dto.SignInResponse;
+import app.model.Session;
+import app.security.SessionAuthenticationFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.Map;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -56,9 +59,15 @@ public class ApiController {
   @Operation(
       operationId = "post_auth_signout",
       summary = "Revoke the current session token on the server.")
+  @ApiResponse(
+      responseCode = "401",
+      description = "You must be signed in.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
   @PostMapping("/auth/signout")
-  public Map<String, String> postAuthSignout() {
-    return Stubs.notImplemented("POST /auth/signout");
+  public SignOutResponse postAuthSignout(HttpServletRequest request) {
+    Session session =
+        (Session) request.getAttribute(SessionAuthenticationFilter.CURRENT_SESSION_ATTRIBUTE);
+    return authService.signOut(session);
   }
 
   /** Return the current signed-in user; used by the SPA to gate private views. */

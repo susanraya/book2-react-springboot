@@ -170,7 +170,7 @@ export interface components {
         };
         ApiError: {
             /** @enum {string} */
-            code?: "EMAIL_ALREADY_REGISTERED" | "VALIDATION_REQUIRED_FIELDS" | "INVALID_CREDENTIALS";
+            code?: "EMAIL_ALREADY_REGISTERED" | "VALIDATION_REQUIRED_FIELDS" | "INVALID_CREDENTIALS" | "SESSION_INVALID";
             message?: string;
         };
         SignupResponse: {
@@ -332,15 +332,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description OK */
-            200: {
+            /** @description You must be signed in. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
         };

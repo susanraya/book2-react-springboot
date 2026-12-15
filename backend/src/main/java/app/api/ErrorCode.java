@@ -6,7 +6,8 @@ import org.springframework.http.HttpStatus;
 public enum ErrorCode {
   EMAIL_ALREADY_REGISTERED(HttpStatus.CONFLICT, "This email is already registered."),
   VALIDATION_REQUIRED_FIELDS(HttpStatus.BAD_REQUEST, "Email and password are both required."),
-  INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
+  INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password."),
+  SESSION_INVALID(HttpStatus.UNAUTHORIZED, "You must be signed in.");
 
   private final HttpStatus status;
   private final String message;

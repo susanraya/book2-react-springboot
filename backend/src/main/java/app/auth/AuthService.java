@@ -2,6 +2,7 @@ package app.auth;
 
 import app.api.ApiException;
 import app.api.ErrorCode;
+import app.api.SignOutResponse;
 import app.auth.dto.SignInRequest;
 import app.auth.dto.SignInResponse;
 import app.model.Session;
@@ -76,6 +77,16 @@ public class AuthService {
 
     Session session = createSession(user);
     return new SignInResponse(session.getToken());
+  }
+
+  /**
+   * Revoke the given session so it immediately stops granting access (AC-006); any later request
+   * with its token is rejected by {@link app.security.SessionAuthenticationFilter} (AC-007).
+   */
+  @Transactional
+  public SignOutResponse signOut(Session session) {
+    sessionRepository.deleteById(session.getToken());
+    return new SignOutResponse(true);
   }
 
   private Session createSession(User user) {

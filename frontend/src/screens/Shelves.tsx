@@ -6,6 +6,8 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { clearSessionToken } from "@/lib/api";
 import { DataList } from "@/blocks";
 
 const { Button, Input, Label } = UI;
@@ -125,6 +127,16 @@ export default function Screen() {
   const confirmShelf = shelves.find((s) => s.id === confirmId);
   const nameCount = name.trim().length;
 
+  const signOut = async () => {
+    try {
+      await api.POST("/auth/signout");
+    } catch {
+      // Even if the server call fails, the session ends on this device.
+    }
+    clearSessionToken();
+    navigate("sign-in");
+  };
+
   const panelStyle = {
     border: "1px solid " + hairline,
     borderRadius: brand.radius,
@@ -185,7 +197,7 @@ export default function Screen() {
             variant="secondary"
             className="min-h-[44px] text-[14px]"
             style={{ border: "1px solid " + hairline, borderRadius: brand.radius, color: fg }}
-            onClick={() => navigate("sign-in")}
+            onClick={signOut}
           >
             Sign out
           </Button>

@@ -4,6 +4,14 @@ import SignIn from "@/screens/SignIn";
 import SignUp from "@/screens/SignUp";
 import Shelves from "@/screens/Shelves";
 import ShelfDetail from "@/screens/ShelfDetail";
+import { getSessionToken } from "@/lib/api";
+
+// Guards the shelves and book pages: once the session has ended (sign-out, or it
+// never existed), opening one of these routes by the back button or a saved link is
+// treated as a signed-out visitor, not as the page it asked for.
+function RequireSession() {
+  return getSessionToken() ? <Outlet /> : <Navigate to="/sign-in" replace />;
+}
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   [
@@ -50,9 +58,11 @@ export default function App() {
     <Routes>
       <Route path="/sign-in" element={<SignIn />} />
       <Route path="/sign-up" element={<SignUp />} />
-      <Route element={<Shell />}>
-        <Route path="/shelves" element={<Shelves />} />
-        <Route path="/shelf-detail" element={<ShelfDetail />} />
+      <Route element={<RequireSession />}>
+        <Route element={<Shell />}>
+          <Route path="/shelves" element={<Shelves />} />
+          <Route path="/shelf-detail" element={<ShelfDetail />} />
+        </Route>
       </Route>
       <Route path="*" element={<Navigate to="/sign-in" replace />} />
     </Routes>
