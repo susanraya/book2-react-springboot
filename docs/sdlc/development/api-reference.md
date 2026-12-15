@@ -7,7 +7,20 @@ _No routes found._
 <!-- sdlc:auto:end endpoints -->
 
 <!-- sdlc:auto:start drift -->
-_Code matches the designed API._
+**Designed but missing:**
+
+- DELETE /books/{bookId}
+- DELETE /shelves/{shelfId}
+- GET /me
+- GET /shelves
+- GET /shelves/{shelfId}/books
+- PATCH /books/{bookId}
+- PATCH /shelves/{shelfId}
+- POST /auth/signin
+- POST /auth/signout
+- POST /auth/signup
+- POST /shelves
+- POST /shelves/{shelfId}/books
 <!-- sdlc:auto:end drift -->
 
 <!-- sdlc:auto:start source -->
