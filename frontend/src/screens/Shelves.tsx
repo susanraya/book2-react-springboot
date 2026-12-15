@@ -1,0 +1,395 @@
+// @ts-nocheck -- generated from the approved design under its JS runtime contract; not hand-written TypeScript.
+/* eslint-disable @typescript-eslint/no-unused-vars */
+import React from "react";
+
+import * as UI from "@/lib/ui";
+import { Icons } from "@/lib/icons";
+import { brand } from "@/lib/brand";
+import { useNavigate } from "@/lib/navigate";
+import { DataList } from "@/blocks";
+
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const { Button, Input, Label } = UI;
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const { Plus, X, Trash, AlertCircle, CheckCircle } = Icons;
+
+const MAX_BOOKS_PER_SHELF = 50;
+const ACCOUNT_EMAIL = "susan.raya@quorq.ai";
+const TODAY = "15 Dec 2026";
+
+const INITIAL_SHELVES = [
+  { id: "shf_7421", name: "To Read", books: 23, read: 4, created: "2 Nov 2026" },
+  { id: "shf_6110", name: "Finished in 2026", books: 50, read: 50, created: "7 Jan 2026" },
+  { id: "shf_8033", name: "Borrowed from Mira", books: 4, read: 1, created: "8 Dec 2026" },
+  { id: "shf_5290", name: "Short stories", books: 17, read: 11, created: "21 Sep 2026" },
+  { id: "shf_4477", name: "Spring semester, 2027", books: 0, read: 0, created: "14 Dec 2026" },
+  { id: "shf_3918", name: "Cookbooks in the kitchen", books: 9, read: 6, created: "3 Aug 2026" },
+];
+
+function checkName(raw, shelves, exceptId) {
+  const value = raw.trim();
+  if (!value) return "A name is required.";
+  if (value.length > 100) return "The name may be at most 100 characters. Yours is " + value.length + ".";
+  const clash = shelves.find(
+    (s) => s.id !== exceptId && s.name.toLowerCase() === value.toLowerCase()
+  );
+  if (clash) return "That name is taken. You already have a shelf called " + clash.name + ".";
+  return "";
+}
+
+export default function Screen() {
+  const navigate = useNavigate();
+  const fg = brand.primaryColor;
+  const muted = brand.neutralColor;
+  const hairline = "rgba(23, 23, 23, 0.12)";
+  const tint = "rgba(23, 23, 23, 0.035)";
+
+  const [shelves, setShelves] = React.useState(INITIAL_SHELVES);
+  const [name, setName] = React.useState("");
+  const [createError, setCreateError] = React.useState("");
+  const [createdName, setCreatedName] = React.useState("");
+  const [renaming, setRenaming] = React.useState(null);
+  const [confirmId, setConfirmId] = React.useState(null);
+  const [listState, setListState] = React.useState("ready");
+  const [stale, setStale] = React.useState(true);
+  const [synced, setSynced] = React.useState("09:12");
+  const nameInput = React.useRef(null);
+
+  React.useEffect(() => {
+    if (listState !== "loading") return;
+    const t = setTimeout(() => {
+      setListState("ready");
+      setStale(false);
+      setSynced("12:41");
+    }, 700);
+    return () => clearTimeout(t);
+  }, [listState]);
+
+  const totals = shelves.reduce(
+    (acc, s) => ({ books: acc.books + s.books, read: acc.read + s.read }),
+    { books: 0, read: 0 }
+  );
+
+  const createShelf = (e) => {
+    e.preventDefault();
+    const error = checkName(name, shelves, null);
+    if (error) {
+      setCreateError(error);
+      setCreatedName("");
+      return;
+    }
+    const value = name.trim();
+    setShelves([
+      { id: "shf_" + Math.floor(Math.random() * 9000 + 1000), name: value, books: 0, read: 0, created: TODAY },
+      ...shelves,
+    ]);
+    setName("");
+    setCreateError("");
+    setCreatedName(value);
+  };
+
+  const saveRename = (e) => {
+    e.preventDefault();
+    const error = checkName(renaming.value, shelves, renaming.id);
+    if (error) {
+      setRenaming({ ...renaming, error });
+      return;
+    }
+    setShelves(shelves.map((s) => (s.id === renaming.id ? { ...s, name: renaming.value.trim() } : s)));
+    setRenaming(null);
+    setCreatedName("");
+  };
+
+  const deleteShelf = (id) => {
+    setShelves(shelves.filter((s) => s.id !== id));
+    setConfirmId(null);
+    setCreatedName("");
+  };
+
+  const items = shelves.map((s) => ({
+    id: s.id,
+    title: s.name,
+    subtitle: (s.books === 1 ? "1 book" : s.books + " books") + ", " + s.read + " read",
+    meta: "Created " + s.created,
+    badge: s.books >= MAX_BOOKS_PER_SHELF ? "Full" : s.books === 0 ? "No books yet" : undefined,
+  }));
+
+  const confirmShelf = shelves.find((s) => s.id === confirmId);
+  const nameCount = name.trim().length;
+
+  const panelStyle = {
+    border: "1px solid " + hairline,
+    borderRadius: brand.radius,
+    backgroundColor: brand.backgroundColor,
+  };
+
+  return (
+    <div
+      className="shelves-screen mx-auto w-full max-w-[1024px] px-6 py-10"
+      style={{ fontFamily: brand.fontBody, color: fg, backgroundColor: brand.backgroundColor }}
+    >
+      <style>{`
+        .shelves-screen :is(button, input, a, [tabindex]):focus-visible {
+          outline: 2px solid ${fg};
+          outline-offset: 2px;
+          border-radius: ${brand.radius};
+        }
+        .shelves-screen [data-rise] { animation: shelfRise 220ms ease-in-out both; }
+        @keyframes shelfRise {
+          from { opacity: 0; transform: translateY(6px); }
+          to { opacity: 1; transform: none; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .shelves-screen [data-rise] { animation: none; }
+          .shelves-screen * { transition-duration: 1ms !important; }
+        }
+      `}</style>
+
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="leading-tight" style={{ fontFamily: brand.fontHeading, fontSize: "24px" }}>
+            My shelves
+          </h1>
+          <p className="mt-2 text-[14px]" style={{ color: muted, fontVariantNumeric: "tabular-nums" }}>
+            {ACCOUNT_EMAIL}. {shelves.length} shelves, {totals.books} books, {totals.read} read.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-[13px]" style={{ color: muted, fontVariantNumeric: "tabular-nums" }}>
+            {stale ? "Saved copy from " + synced : "Synced " + synced}
+          </span>
+          <Button
+            variant="ghost"
+            className="min-h-[44px] text-[14px]"
+            style={{ color: fg }}
+            onClick={() => setListState("loading")}
+            disabled={listState === "loading"}
+          >
+            {listState === "loading" ? "Refreshing" : "Refresh"}
+          </Button>
+          <Button
+            variant="secondary"
+            className="min-h-[44px] text-[14px]"
+            style={{ border: "1px solid " + hairline, borderRadius: brand.radius, color: fg }}
+            onClick={() => navigate("sign-in")}
+          >
+            Sign out
+          </Button>
+        </div>
+      </header>
+
+      {stale ? (
+        <div
+          data-rise
+          role="status"
+          className="mt-6 flex flex-wrap items-center justify-between gap-4 p-4"
+          style={{ ...panelStyle, backgroundColor: tint }}
+        >
+          <p className="max-w-[60ch] text-[14px]">
+            <AlertCircle size={14} aria-hidden="true" className="mr-2 inline-block align-[-2px]" />
+            The last refresh could not reach the server. These shelves are the copy saved at {synced} today, so a
+            change made on another device may be missing.
+          </p>
+          <Button
+            className="min-h-[44px] text-[14px]"
+            style={{ backgroundColor: fg, color: brand.backgroundColor, borderRadius: brand.radius }}
+            onClick={() => setListState("loading")}
+          >
+            Try again
+          </Button>
+        </div>
+      ) : null}
+
+      <section aria-labelledby="create-heading" className="mt-10 p-6" style={{ ...panelStyle, backgroundColor: tint }}>
+        <h2 id="create-heading" style={{ fontFamily: brand.fontHeading, fontSize: "21px" }}>
+          Create a shelf
+        </h2>
+        <p className="mt-1 text-[14px]" style={{ color: muted }}>
+          Up to 100 characters, and each name is used once on your account.
+        </p>
+        <form onSubmit={createShelf} noValidate className="mt-4 flex flex-wrap items-end gap-4">
+          <div className="min-w-[260px] flex-1">
+            <Label htmlFor="shelf-name" className="text-[13px]">
+              Shelf name
+            </Label>
+            <Input
+              id="shelf-name"
+              ref={nameInput}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (createError) setCreateError("");
+              }}
+              aria-invalid={createError ? "true" : undefined}
+              aria-describedby={createError ? "shelf-name-error" : "shelf-name-hint"}
+              className="mt-2 h-[44px] w-full text-[16px]"
+              style={{ border: "1px solid " + hairline, borderRadius: brand.radius, backgroundColor: brand.backgroundColor }}
+            />
+          </div>
+          <Button
+            type="submit"
+            className="min-h-[44px] px-6 text-[14px] transition-opacity duration-200 ease-in-out hover:opacity-90"
+            style={{ backgroundColor: fg, color: brand.backgroundColor, borderRadius: brand.radius }}
+          >
+            <Plus size={14} aria-hidden="true" className="mr-2 inline-block align-[-2px]" />
+            Create shelf
+          </Button>
+        </form>
+        <div className="mt-2 min-h-[20px]">
+          {createError ? (
+            <p id="shelf-name-error" role="alert" className="text-[13px] font-medium" style={{ color: fg }}>
+              <X size={13} aria-hidden="true" className="mr-1 inline-block align-[-2px]" />
+              {createError}
+            </p>
+          ) : (
+            <p id="shelf-name-hint" className="text-[13px]" style={{ color: muted, fontVariantNumeric: "tabular-nums" }}>
+              {nameCount > 80 ? nameCount + " of 100 characters used." : "For example: Poetry, or Read with Theo."}
+            </p>
+          )}
+        </div>
+      </section>
+
+      <div aria-live="polite" className="min-h-[24px]">
+        {createdName ? (
+          <p data-rise className="mt-4 text-[14px]" style={{ color: fg }}>
+            <CheckCircle size={14} aria-hidden="true" className="mr-2 inline-block align-[-2px]" />
+            {createdName} is on your shelf list. Open it to add the first book.
+          </p>
+        ) : null}
+      </div>
+
+      <section aria-labelledby="list-heading" className="mt-10">
+        <div className="flex items-baseline justify-between gap-4">
+          <h2 id="list-heading" style={{ fontFamily: brand.fontHeading, fontSize: "21px" }}>
+            Your shelves
+          </h2>
+          <p className="text-[13px]" style={{ color: muted, fontVariantNumeric: "tabular-nums" }}>
+            {MAX_BOOKS_PER_SHELF} books per shelf
+          </p>
+        </div>
+
+        {renaming ? (
+          <div
+            data-rise
+            role="dialog"
+            aria-label="Rename shelf"
+            className="mt-4 p-6"
+            style={panelStyle}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setRenaming(null);
+            }}
+          >
+            <form onSubmit={saveRename} noValidate>
+              <Label htmlFor="rename-field" className="text-[13px]">
+                New name for {renaming.original}
+              </Label>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <Input
+                  id="rename-field"
+                  autoFocus
+                  value={renaming.value}
+                  onChange={(e) => setRenaming({ ...renaming, value: e.target.value, error: "" })}
+                  aria-invalid={renaming.error ? "true" : undefined}
+                  aria-describedby={renaming.error ? "rename-error" : undefined}
+                  className="h-[44px] min-w-[240px] flex-1 text-[16px]"
+                  style={{ border: "1px solid " + hairline, borderRadius: brand.radius }}
+                />
+                <Button
+                  type="submit"
+                  className="min-h-[44px] text-[14px]"
+                  style={{ backgroundColor: fg, color: brand.backgroundColor, borderRadius: brand.radius }}
+                >
+                  Save name
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="min-h-[44px] text-[14px]"
+                  style={{ color: muted }}
+                  onClick={() => setRenaming(null)}
+                >
+                  Cancel
+                </Button>
+              </div>
+              {renaming.error ? (
+                <p id="rename-error" role="alert" className="mt-2 text-[13px] font-medium" style={{ color: fg }}>
+                  <X size={13} aria-hidden="true" className="mr-1 inline-block align-[-2px]" />
+                  {renaming.error}
+                </p>
+              ) : null}
+            </form>
+          </div>
+        ) : null}
+
+        {confirmShelf ? (
+          <div
+            data-rise
+            role="alertdialog"
+            aria-label={"Delete " + confirmShelf.name}
+            className="mt-4 flex flex-wrap items-center justify-between gap-4 p-6"
+            style={{ ...panelStyle, backgroundColor: tint }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setConfirmId(null);
+            }}
+          >
+            <p className="max-w-[60ch] text-[14px]">
+              Delete {confirmShelf.name}? The{" "}
+              <span style={{ fontVariantNumeric: "tabular-nums" }}>{confirmShelf.books}</span> books on it are deleted
+              with the shelf, and that cannot be undone.
+            </p>
+            <span className="flex items-center gap-3">
+              <Button
+                variant="ghost"
+                className="min-h-[44px] text-[14px]"
+                style={{ color: muted }}
+                onClick={() => setConfirmId(null)}
+              >
+                Keep shelf
+              </Button>
+              <Button
+                autoFocus
+                className="min-h-[44px] text-[14px]"
+                style={{ backgroundColor: fg, color: brand.backgroundColor, borderRadius: brand.radius }}
+                onClick={() => deleteShelf(confirmShelf.id)}
+              >
+                <Trash size={14} aria-hidden="true" className="mr-2 inline-block align-[-2px]" />
+                Delete shelf and books
+              </Button>
+            </span>
+          </div>
+        ) : null}
+
+        <div className="mt-4">
+          <DataList
+            items={items}
+            layout="rows"
+            searchable
+            state={shelves.length === 0 ? "empty" : listState}
+            emptyText="No shelves yet. Name your first one above, say To Read or Finished in 2026, and it appears here."
+            actions={[
+              { key: "rename", label: "Rename" },
+              { key: "delete", label: "Delete" },
+            ]}
+            onAction={(key, item) => {
+              if (key === "rename") {
+                setConfirmId(null);
+                setRenaming({ id: item.id, original: item.title, value: item.title, error: "" });
+              } else {
+                setRenaming(null);
+                setConfirmId(item.id);
+              }
+            }}
+            onItemClick={(item) => navigate("shelf-detail")}
+          />
+        </div>
+      </section>
+
+      <footer className="mt-10 pt-6" style={{ borderTop: "1px solid " + hairline }}>
+        <p className="text-[13px]" style={{ color: muted }}>
+          book2 react springboot. Shelves and books belong to one account: a shelf created by anyone else is not found
+          here, and yours stay here between sign-ins.
+        </p>
+      </footer>
+    </div>
+  );
+}
