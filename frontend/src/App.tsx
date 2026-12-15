@@ -4,7 +4,13 @@ import SignIn from "@/screens/SignIn";
 import SignUp from "@/screens/SignUp";
 import Shelves from "@/screens/Shelves";
 import ShelfDetail from "@/screens/ShelfDetail";
+import { api } from "@/api/client";
+import { sessionGuard } from "@/api/session-guard";
 import { getSessionToken } from "@/lib/api";
+
+// Registered once, here, so every call the generated client makes - from any screen -
+// is covered: see src/api/session-guard.ts (AC-010).
+api.use(sessionGuard);
 
 // Guards the shelves and book pages: once the session has ended (sign-out, or it
 // never existed), opening one of these routes by the back button or a saved link is
