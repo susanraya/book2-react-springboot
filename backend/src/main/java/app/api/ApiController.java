@@ -139,9 +139,15 @@ public class ApiController {
   @Operation(
       operationId = "delete_shelves_by_shelfid",
       summary = "Delete an owned shelf and all its books.")
+  @ApiResponse(
+      responseCode = "404",
+      description = "The shelf does not exist or is not owned by the signed-in user.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
   @DeleteMapping("/shelves/{shelfId}")
-  public Map<String, String> deleteShelvesByShelfid(@PathVariable("shelfId") String shelfId) {
-    return Stubs.notImplemented("DELETE /shelves/{shelfId}");
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void deleteShelvesByShelfid(
+      HttpServletRequest request, @PathVariable("shelfId") String shelfId) {
+    shelfService.deleteShelf(currentUser(request), parseShelfId(shelfId));
   }
 
   /** List books on an owned shelf newest-first with title, author, read status. */

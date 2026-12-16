@@ -9,4 +9,6 @@ public interface BookRepository extends JpaRepository<Book, Long> {
   List<Book> findByShelfOrderByCreatedAtDesc(Shelve shelf);
 
   long countByShelf(Shelve shelf);
+
+  void deleteByShelf(Shelve shelf);
 }

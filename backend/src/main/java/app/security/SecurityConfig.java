@@ -7,6 +7,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
  * Lets every request through Spring Security itself; session validity is enforced by {@link
@@ -17,8 +18,11 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
   @Bean
-  SessionAuthenticationFilter sessionAuthenticationFilter(SessionRepository sessionRepository) {
-    return new SessionAuthenticationFilter(sessionRepository);
+  SessionAuthenticationFilter sessionAuthenticationFilter(
+      SessionRepository sessionRepository, RequestMappingHandlerMapping handlerMapping) {
+    SessionAuthenticationFilter filter = new SessionAuthenticationFilter(sessionRepository);
+    filter.setHandlerMapping(handlerMapping);
+    return filter;
   }
 
   @Bean

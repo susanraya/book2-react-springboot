@@ -113,7 +113,7 @@ class Us005SessionExpiryIT {
                 .header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(shelfJson("Fiction")))
-        .andExpect(status().isOk());
+        .andExpect(status().isCreated());
 
     mockMvc
         .perform(post("/auth/signout").header("Authorization", "Bearer " + token))

@@ -13,6 +13,7 @@ import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * Resolves the session for every request that is not one of the public auth/health endpoints.
@@ -21,6 +22,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * access: this filter rejects such a request with 401 before it reaches a controller, so a revoked
  * token is treated exactly as a signed-out visitor on any endpoint, including ones a later story
  * still implements as a stub.
+ *
+ * <p>Per AC-039, a capability the API never exposes at all (password reset, account deletion, ...)
+ * must answer 404/405 like any other unmapped route, not 401: a 401 would wrongly suggest the
+ * endpoint exists but needs a session. When a {@link HandlerMapping} is supplied, a request that no
+ * controller method would handle (no path match, or a path match on the wrong HTTP method) is
+ * passed straight through so the dispatcher can answer with its own 404/405, instead of being
+ * stopped here for lack of a session.
  */
 public class SessionAuthenticationFilter extends OncePerRequestFilter {
 
@@ -32,8 +40,19 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
 
   private final SessionRepository sessionRepository;
 
+  private HandlerMapping handlerMapping;
+
   public SessionAuthenticationFilter(SessionRepository sessionRepository) {
     this.sessionRepository = sessionRepository;
+  }
+
+  /**
+   * Optional: lets the filter tell an endpoint the API does not expose at all apart from one that
+   * exists and requires a session. Left unset, every non-public path still requires a valid
+   * session, exactly as before.
+   */
+  public void setHandlerMapping(HandlerMapping handlerMapping) {
+    this.handlerMapping = handlerMapping;
   }
 
   @Override
@@ -41,6 +60,11 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
       HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
       throws ServletException, IOException {
     if (PUBLIC_PATHS.contains(request.getRequestURI())) {
+      filterChain.doFilter(request, response);
+      return;
+    }
+
+    if (handlerMapping != null && !isMappedEndpoint(request)) {
       filterChain.doFilter(request, response);
       return;
     }
@@ -55,6 +79,16 @@ public class SessionAuthenticationFilter extends OncePerRequestFilter {
 
     request.setAttribute(CURRENT_SESSION_ATTRIBUTE, session.get());
     filterChain.doFilter(request, response);
+  }
+
+  private boolean isMappedEndpoint(HttpServletRequest request) {
+    try {
+      return handlerMapping.getHandler(request) != null;
+    } catch (Exception e) {
+      // The path matches a mapping but no handler accepts this HTTP method (would be a 405):
+      // still not something to guard behind a session.
+      return false;
+    }
   }
 
   private String extractToken(HttpServletRequest request) {

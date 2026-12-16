@@ -82,6 +82,14 @@ public class ShelfService {
     return toResponse(book);
   }
 
+  /** Delete an owned shelf and all of its books. */
+  @Transactional
+  public void deleteShelf(User owner, Long shelfId) {
+    Shelve shelf = ownedShelf(owner, shelfId);
+    bookRepository.deleteByShelf(shelf);
+    shelveRepository.delete(shelf);
+  }
+
   private Shelve ownedShelf(User owner, Long shelfId) {
     return shelveRepository
         .findByIdAndUser(shelfId, owner)
