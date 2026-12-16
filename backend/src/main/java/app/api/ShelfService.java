@@ -48,6 +48,22 @@ public class ShelfService {
     return toResponse(shelf);
   }
 
+  /**
+   * Rename an owned shelf, rejecting a name already used by another of the owner's own shelves
+   * (AC-015, AC-016, AC-017).
+   */
+  @Transactional
+  public ShelfResponse renameShelf(User owner, Long shelfId, ShelfRequest request) {
+    Shelve shelf = ownedShelf(owner, shelfId);
+    if (!shelf.getName().equals(request.name())
+        && shelveRepository.existsByUserAndName(owner, request.name())) {
+      throw new ApiException(ErrorCode.SHELF_NAME_TAKEN);
+    }
+    shelf.setName(request.name());
+    shelf = shelveRepository.save(shelf);
+    return toResponse(shelf);
+  }
+
   /** List the signed-in user's own shelves. */
   @Transactional(readOnly = true)
   public List<ShelfResponse> listShelves(User owner) {

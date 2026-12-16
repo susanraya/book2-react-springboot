@@ -138,9 +138,24 @@ public class ApiController {
   @Operation(
       operationId = "patch_shelves_by_shelfid",
       summary = "Rename an owned shelf under the same rules as creation.")
+  @ApiResponse(
+      responseCode = "400",
+      description = "Name is required or too long.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description = "The shelf does not exist or is not owned by the signed-in user.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
+  @ApiResponse(
+      responseCode = "409",
+      description = "Another of the signed-in user's shelves already uses this name.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
   @PatchMapping("/shelves/{shelfId}")
-  public Map<String, String> patchShelvesByShelfid(@PathVariable("shelfId") String shelfId) {
-    return Stubs.notImplemented("PATCH /shelves/{shelfId}");
+  public ShelfResponse patchShelvesByShelfid(
+      HttpServletRequest request,
+      @PathVariable("shelfId") String shelfId,
+      @Valid @RequestBody ShelfRequest body) {
+    return shelfService.renameShelf(currentUser(request), parseShelfId(shelfId), body);
   }
 
   /** Delete an owned shelf and all its books. */

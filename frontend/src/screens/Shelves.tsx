@@ -18,15 +18,15 @@ const MAX_BOOKS_PER_SHELF = 50;
 const ACCOUNT_EMAIL = "susan.raya@quorq.ai";
 const TODAY = "15 Dec 2026";
 
-function checkName(raw, shelves, exceptId) {
+// AC-017: the name is required and may be at most 100 characters; checked locally
+// before anything is sent to the server, the same as shelf creation. AC-016's
+// taken-name rejection is left to the server response in saveRename below, since the
+// server is the source of truth for whether another of this account's shelves
+// already uses the target name.
+function checkName(raw) {
   const value = raw.trim();
   if (!value) return "A name is required.";
-  if (value.length > 100)
-    return "The name may be at most 100 characters. Yours is " + value.length + ".";
-  const clash = shelves.find(
-    (s) => s.id !== exceptId && s.name.toLowerCase() === value.toLowerCase(),
-  );
-  if (clash) return "That name is taken. You already have a shelf called " + clash.name + ".";
+  if (value.length > 100) return "The name may be at most 100 characters.";
   return "";
 }
 
@@ -133,18 +133,49 @@ export default function Screen() {
     }
   };
 
-  const saveRename = (e) => {
+  const saveRename = async (e) => {
     e.preventDefault();
-    const error = checkName(renaming.value, shelves, renaming.id);
+    const value = renaming.value.trim();
+    // AC-017: an empty name, or one longer than 100 characters, is never sent to the
+    // server.
+    const error = checkName(renaming.value);
     if (error) {
       setRenaming({ ...renaming, error });
       return;
     }
-    setShelves(
-      shelves.map((s) => (s.id === renaming.id ? { ...s, name: renaming.value.trim() } : s)),
-    );
-    setRenaming(null);
-    setCreatedName("");
+    setRenaming({ ...renaming, saving: true, error: "" });
+    try {
+      const { data, error: apiError } = await api.PATCH("/shelves/{shelfId}", {
+        params: { path: { shelfId: renaming.id } },
+        body: { name: value },
+      });
+      if (apiError) {
+        // AC-016: the server is the source of truth for whether the name is already
+        // used by another of this account's shelves.
+        setRenaming({
+          ...renaming,
+          saving: false,
+          error:
+            apiError.code === "SHELF_NAME_TAKEN"
+              ? "name is taken"
+              : apiError.message || "name is taken",
+        });
+        return;
+      }
+      setShelves(
+        shelves.map((s) =>
+          s.id === renaming.id ? normalizeShelf(data ?? { id: renaming.id, name: value }) : s,
+        ),
+      );
+      setRenaming(null);
+      setCreatedName("");
+    } catch {
+      setRenaming({
+        ...renaming,
+        saving: false,
+        error: "The shelf could not be renamed. Try again.",
+      });
+    }
   };
 
   const deleteShelf = (id) => {
@@ -404,6 +435,7 @@ export default function Screen() {
                 />
                 <Button
                   type="submit"
+                  disabled={renaming.saving}
                   className="min-h-[44px] text-[14px]"
                   style={{
                     backgroundColor: fg,
@@ -411,7 +443,7 @@ export default function Screen() {
                     borderRadius: brand.radius,
                   }}
                 >
-                  Save name
+                  {renaming.saving ? "Saving…" : "Save name"}
                 </Button>
                 <Button
                   type="button"

@@ -12,6 +12,7 @@ vi.mock("@/api/client", () => ({
   api: {
     GET: vi.fn(),
     POST: vi.fn(),
+    PATCH: vi.fn(),
   },
 }));
 
@@ -28,6 +29,7 @@ describe("Shelves", () => {
     clearSessionToken();
     vi.mocked(api.GET).mockReset();
     vi.mocked(api.POST).mockReset();
+    vi.mocked(api.PATCH).mockReset();
   });
 
   it("[AC-034] fetches the saved shelves from the server on entry and shows them", async () => {
@@ -234,6 +236,122 @@ describe("Shelves", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("A name is required.");
     });
     expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("[AC-015] renames a shelf and shows the updated name", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+    vi.mocked(api.PATCH).mockResolvedValue({
+      data: { id: "shf_1", name: "Finished" },
+      error: undefined,
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Rename To Read" }));
+    const field = screen.getByLabelText("New name for To Read");
+    await user.clear(field);
+    await user.type(field, "Finished");
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+
+    expect(api.PATCH).toHaveBeenCalledWith("/shelves/{shelfId}", {
+      params: { path: { shelfId: "shf_1" } },
+      body: { name: "Finished" },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Finished")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("To Read")).not.toBeInTheDocument();
+  });
+
+  it("[AC-016] does not rename the shelf and says the name is taken", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [
+        { id: "shf_1", name: "To Read" },
+        { id: "shf_2", name: "Finished" },
+      ],
+      error: undefined,
+    });
+    vi.mocked(api.PATCH).mockResolvedValue({
+      data: undefined,
+      error: { code: "SHELF_NAME_TAKEN", message: "name is taken" },
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Rename To Read" }));
+    const field = screen.getByLabelText("New name for To Read");
+    await user.clear(field);
+    await user.type(field, "Finished");
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("name is taken");
+    });
+    expect(screen.getByText("To Read")).toBeInTheDocument();
+  });
+
+  it("[AC-017] does not rename the shelf and says a name is required", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Rename To Read" }));
+    const field = screen.getByLabelText("New name for To Read");
+    await user.clear(field);
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("A name is required.");
+    });
+    expect(api.PATCH).not.toHaveBeenCalled();
+  });
+
+  it("[AC-017] does not rename the shelf and says the name may be at most 100 characters", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Rename To Read" }));
+    const field = screen.getByLabelText("New name for To Read");
+    await user.clear(field);
+    await user.type(field, "a".repeat(101));
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "The name may be at most 100 characters.",
+      );
+    });
+    expect(api.PATCH).not.toHaveBeenCalled();
   });
 
   it("[AC-038] never asks for payment, billing or subscription details", async () => {

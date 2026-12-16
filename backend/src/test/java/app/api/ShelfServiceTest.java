@@ -65,6 +65,68 @@ class ShelfServiceTest {
   }
 
   @Test
+  void testAc015RenamesAShelfToAnUnusedName() {
+    Shelve shelf = new Shelve();
+    shelf.setId(100L);
+    shelf.setUser(owner);
+    shelf.setName("Fiction");
+    when(shelveRepository.findByIdAndUser(100L, owner)).thenReturn(java.util.Optional.of(shelf));
+    when(shelveRepository.existsByUserAndName(owner, "Science Fiction")).thenReturn(false);
+    when(shelveRepository.save(any(Shelve.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    ShelfResponse response =
+        shelfService.renameShelf(owner, 100L, new ShelfRequest("Science Fiction"));
+
+    assertThat(response.name()).isEqualTo("Science Fiction");
+    verify(shelveRepository).save(shelf);
+  }
+
+  @Test
+  void testAc016RejectsRenamingToATakenName() {
+    Shelve shelf = new Shelve();
+    shelf.setId(101L);
+    shelf.setUser(owner);
+    shelf.setName("Mystery");
+    when(shelveRepository.findByIdAndUser(101L, owner)).thenReturn(java.util.Optional.of(shelf));
+    when(shelveRepository.existsByUserAndName(owner, "Fiction")).thenReturn(true);
+
+    assertThatThrownBy(() -> shelfService.renameShelf(owner, 101L, new ShelfRequest("Fiction")))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getCode())
+        .isEqualTo(ErrorCode.SHELF_NAME_TAKEN);
+
+    assertThat(shelf.getName()).isEqualTo("Mystery");
+    verify(shelveRepository, never()).save(any(Shelve.class));
+  }
+
+  @Test
+  void testAc015AllowsRenamingAShelfToItsOwnCurrentName() {
+    Shelve shelf = new Shelve();
+    shelf.setId(100L);
+    shelf.setUser(owner);
+    shelf.setName("Fiction");
+    when(shelveRepository.findByIdAndUser(100L, owner)).thenReturn(java.util.Optional.of(shelf));
+    when(shelveRepository.save(any(Shelve.class)))
+        .thenAnswer(invocation -> invocation.getArgument(0));
+
+    ShelfResponse response = shelfService.renameShelf(owner, 100L, new ShelfRequest("Fiction"));
+
+    assertThat(response.name()).isEqualTo("Fiction");
+    verify(shelveRepository, never()).existsByUserAndName(any(), any());
+  }
+
+  @Test
+  void testAc015RejectsRenamingAShelfNotOwnedByTheCaller() {
+    when(shelveRepository.findByIdAndUser(999L, owner)).thenReturn(java.util.Optional.empty());
+
+    assertThatThrownBy(() -> shelfService.renameShelf(owner, 999L, new ShelfRequest("Anything")))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
+  }
+
+  @Test
   void testAc011AllowsTheSameNameForDifferentUsers() {
     when(shelveRepository.existsByUserAndName(eq(owner), eq("To Read"))).thenReturn(false);
     when(shelveRepository.save(any(Shelve.class)))
