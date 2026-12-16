@@ -11,6 +11,7 @@ vi.mock("@/api/client", () => ({
   api: {
     GET: vi.fn(),
     POST: vi.fn(),
+    DELETE: vi.fn(),
   },
 }));
 
@@ -38,6 +39,7 @@ describe("ShelfDetail", () => {
   afterEach(() => {
     vi.mocked(api.GET).mockReset();
     vi.mocked(api.POST).mockReset();
+    vi.mocked(api.DELETE).mockReset();
   });
 
   it("[AC-025] lists books newest-first even when the server sends them out of order", async () => {
@@ -382,5 +384,61 @@ describe("ShelfDetail", () => {
       expect(screen.getByText(/Shelf is full\./)).toBeInTheDocument();
     });
     expect(screen.queryByText("Piranesi")).not.toBeInTheDocument();
+  });
+
+  it("[AC-029] deletes a book on the server and removes it from the shelf", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [
+        { id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true },
+        { id: "bk_2", title: "Piranesi", author: "Susanna Clarke", isRead: false },
+      ],
+    );
+    vi.mocked(api.DELETE).mockResolvedValue({ data: {}, error: undefined });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Delete Orbital" }));
+    await user.click(screen.getByRole("button", { name: "Delete book" }));
+
+    expect(api.DELETE).toHaveBeenCalledWith("/books/{bookId}", {
+      params: { path: { bookId: "bk_1" } },
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("Orbital")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Piranesi")).toBeInTheDocument();
+    expect(screen.getByText("“Orbital” was deleted from Currently reading.")).toBeInTheDocument();
+  });
+
+  it("[AC-029] keeps the book on the shelf when the server cannot delete it", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [{ id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true }],
+    );
+    vi.mocked(api.DELETE).mockResolvedValue({
+      data: undefined,
+      error: { code: "NOT_FOUND", message: "Book not found" },
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Delete Orbital" }));
+    await user.click(screen.getByRole("button", { name: "Delete book" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("The book could not be deleted. Try again.")).toBeInTheDocument();
+    });
+    expect(screen.getAllByText("Orbital").length).toBeGreaterThan(0);
   });
 });

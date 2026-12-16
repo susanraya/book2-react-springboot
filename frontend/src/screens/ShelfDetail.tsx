@@ -180,10 +180,23 @@ export default function Screen() {
     setFlash(null);
   };
 
-  const removeBook = (b) => {
-    setConfirmId(null);
-    setBooks(books.filter((x) => x.id !== b.id));
-    setFlash({ tone: "ok", text: "“" + b.title + "” was deleted from " + shelf.name + "." });
+  // AC-029: the book is removed on the server before it disappears from the shelf, so it
+  // is permanently gone and never shown on the shelf again.
+  const removeBook = async (b) => {
+    try {
+      const { error } = await api.DELETE("/books/{bookId}", {
+        params: { path: { bookId: b.id } },
+      });
+      if (error) {
+        setFlash({ tone: "problem", text: "The book could not be deleted. Try again." });
+        return;
+      }
+      setConfirmId(null);
+      setBooks((prev) => prev.filter((x) => x.id !== b.id));
+      setFlash({ tone: "ok", text: "“" + b.title + "” was deleted from " + shelf.name + "." });
+    } catch {
+      setFlash({ tone: "problem", text: "The book could not be deleted. Try again." });
+    }
   };
 
   const spine = (isRead) => (

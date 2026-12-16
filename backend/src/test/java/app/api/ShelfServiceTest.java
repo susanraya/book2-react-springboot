@@ -270,6 +270,47 @@ class ShelfServiceTest {
     assertThat(response).isEmpty();
   }
 
+  @Test
+  void testAc029DeletesAnOwnedBook() {
+    Shelve shelf = buildShelf(700L);
+    Book book = buildBook(7000L, shelf, "Dune", "Frank Herbert", false);
+    when(bookRepository.findByIdAndUser(7000L, owner)).thenReturn(java.util.Optional.of(book));
+
+    shelfService.deleteBook(owner, 7000L);
+
+    verify(bookRepository).delete(book);
+  }
+
+  @Test
+  void testAc029RejectsDeletingABookNotOwnedByTheCaller() {
+    when(bookRepository.findByIdAndUser(7001L, owner)).thenReturn(java.util.Optional.empty());
+
+    assertThatThrownBy(() -> shelfService.deleteBook(owner, 7001L))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
+
+    verify(bookRepository, never()).delete(any(Book.class));
+  }
+
+  @Test
+  void testAc029DeletingAnAlreadyDeletedBookReturnsNotFound() {
+    Shelve shelf = buildShelf(701L);
+    Book book = buildBook(7002L, shelf, "1984", "George Orwell", false);
+    when(bookRepository.findByIdAndUser(7002L, owner))
+        .thenReturn(java.util.Optional.of(book))
+        .thenReturn(java.util.Optional.empty());
+
+    shelfService.deleteBook(owner, 7002L);
+
+    assertThatThrownBy(() -> shelfService.deleteBook(owner, 7002L))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
+
+    verify(bookRepository).delete(book);
+  }
+
   private Book buildBook(Long id, Shelve shelf, String title, String author, boolean read) {
     Book book = new Book();
     book.setId(id);
