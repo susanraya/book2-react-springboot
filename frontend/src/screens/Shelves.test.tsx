@@ -12,6 +12,8 @@ vi.mock("@/api/client", () => ({
   api: {
     GET: vi.fn(),
     POST: vi.fn(),
+    PATCH: vi.fn(),
+    DELETE: vi.fn(),
   },
 }));
 
@@ -28,6 +30,8 @@ describe("Shelves", () => {
     clearSessionToken();
     vi.mocked(api.GET).mockReset();
     vi.mocked(api.POST).mockReset();
+    vi.mocked(api.PATCH).mockReset();
+    vi.mocked(api.DELETE).mockReset();
   });
 
   it("[AC-034] fetches the saved shelves from the server on entry and shows them", async () => {
@@ -146,6 +150,302 @@ describe("Shelves", () => {
     await waitFor(() => {
       expect(getSessionToken()).toBeNull();
     });
+  });
+
+  it("[AC-011] creates a shelf and shows it in the shelf list", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
+    vi.mocked(api.POST).mockResolvedValue({
+      data: { id: "shf_1", name: "To Read" },
+      error: undefined,
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/No shelves yet/)).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText("Shelf name"), "To Read");
+    await user.click(screen.getByRole("button", { name: "Create shelf" }));
+
+    expect(api.POST).toHaveBeenCalledWith("/shelves", { body: { name: "To Read" } });
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-012] does not create the shelf and says the name is taken", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+    vi.mocked(api.POST).mockResolvedValue({
+      data: undefined,
+      error: { code: "SHELF_NAME_TAKEN", message: "name is taken" },
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText("Shelf name"), "To Read");
+    await user.click(screen.getByRole("button", { name: "Create shelf" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("name is taken");
+    });
+    expect(api.GET).toHaveBeenCalledTimes(1);
+  });
+
+  it("[AC-013] does not create the shelf and says the name may be at most 100 characters", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/No shelves yet/)).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText("Shelf name"), "a".repeat(101));
+    await user.click(screen.getByRole("button", { name: "Create shelf" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "The name may be at most 100 characters.",
+      );
+    });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("[AC-014] does not create the shelf and says a name is required", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/No shelves yet/)).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Create shelf" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("A name is required.");
+    });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("[AC-015] renames a shelf and shows the updated name", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+    vi.mocked(api.PATCH).mockResolvedValue({
+      data: { id: "shf_1", name: "Finished" },
+      error: undefined,
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Rename To Read" }));
+    const field = screen.getByLabelText("New name for To Read");
+    await user.clear(field);
+    await user.type(field, "Finished");
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+
+    expect(api.PATCH).toHaveBeenCalledWith("/shelves/{shelfId}", {
+      params: { path: { shelfId: "shf_1" } },
+      body: { name: "Finished" },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Finished")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("To Read")).not.toBeInTheDocument();
+  });
+
+  it("[AC-016] does not rename the shelf and says the name is taken", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [
+        { id: "shf_1", name: "To Read" },
+        { id: "shf_2", name: "Finished" },
+      ],
+      error: undefined,
+    });
+    vi.mocked(api.PATCH).mockResolvedValue({
+      data: undefined,
+      error: { code: "SHELF_NAME_TAKEN", message: "name is taken" },
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Rename To Read" }));
+    const field = screen.getByLabelText("New name for To Read");
+    await user.clear(field);
+    await user.type(field, "Finished");
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("name is taken");
+    });
+    expect(screen.getByText("To Read")).toBeInTheDocument();
+  });
+
+  it("[AC-017] does not rename the shelf and says a name is required", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Rename To Read" }));
+    const field = screen.getByLabelText("New name for To Read");
+    await user.clear(field);
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("A name is required.");
+    });
+    expect(api.PATCH).not.toHaveBeenCalled();
+  });
+
+  it("[AC-017] does not rename the shelf and says the name may be at most 100 characters", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Rename To Read" }));
+    const field = screen.getByLabelText("New name for To Read");
+    await user.clear(field);
+    await user.type(field, "a".repeat(101));
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "The name may be at most 100 characters.",
+      );
+    });
+    expect(api.PATCH).not.toHaveBeenCalled();
+  });
+
+  it("[AC-018] deletes a shelf and its books, and it no longer appears", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [
+        { id: "shf_1", name: "To Read", books: 3 },
+        { id: "shf_2", name: "Finished" },
+      ],
+      error: undefined,
+    });
+    vi.mocked(api.DELETE).mockResolvedValue({ data: {}, error: undefined });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Delete To Read" }));
+    await user.click(screen.getByRole("button", { name: "Delete shelf and books" }));
+
+    expect(api.DELETE).toHaveBeenCalledWith("/shelves/{shelfId}", {
+      params: { path: { shelfId: "shf_1" } },
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("To Read")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Finished")).toBeInTheDocument();
+  });
+
+  it("[AC-019] the deleted shelf no longer appears after viewing the shelf list again", async () => {
+    vi.mocked(api.GET).mockResolvedValueOnce({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+    vi.mocked(api.DELETE).mockResolvedValue({ data: {}, error: undefined });
+
+    const user = userEvent.setup();
+    const { unmount } = renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Delete To Read" }));
+    await user.click(screen.getByRole("button", { name: "Delete shelf and books" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("To Read")).not.toBeInTheDocument();
+    });
+    unmount();
+
+    vi.mocked(api.GET).mockResolvedValueOnce({ data: [], error: undefined });
+    renderScreen();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "No shelves yet. Name your first one above, say To Read or Finished in 2026, and it appears here.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText("To Read")).not.toBeInTheDocument();
+  });
+
+  it("[AC-018] keeps the shelf and shows a message when deletion fails on the server", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+    vi.mocked(api.DELETE).mockResolvedValue({
+      data: undefined,
+      error: { code: "NOT_FOUND", message: "not found" },
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Delete To Read" }));
+    await user.click(screen.getByRole("button", { name: "Delete shelf and books" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "The shelf could not be deleted. Try again.",
+      );
+    });
+    expect(screen.getByText("To Read")).toBeInTheDocument();
   });
 
   it("[AC-038] never asks for payment, billing or subscription details", async () => {

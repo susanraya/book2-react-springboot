@@ -18,15 +18,15 @@ const MAX_BOOKS_PER_SHELF = 50;
 const ACCOUNT_EMAIL = "susan.raya@quorq.ai";
 const TODAY = "15 Dec 2026";
 
-function checkName(raw, shelves, exceptId) {
+// AC-017: the name is required and may be at most 100 characters; checked locally
+// before anything is sent to the server, the same as shelf creation. AC-016's
+// taken-name rejection is left to the server response in saveRename below, since the
+// server is the source of truth for whether another of this account's shelves
+// already uses the target name.
+function checkName(raw) {
   const value = raw.trim();
   if (!value) return "A name is required.";
-  if (value.length > 100)
-    return "The name may be at most 100 characters. Yours is " + value.length + ".";
-  const clash = shelves.find(
-    (s) => s.id !== exceptId && s.name.toLowerCase() === value.toLowerCase(),
-  );
-  if (clash) return "That name is taken. You already have a shelf called " + clash.name + ".";
+  if (value.length > 100) return "The name may be at most 100 characters.";
   return "";
 }
 
@@ -64,8 +64,11 @@ export default function Screen() {
   const [createdName, setCreatedName] = React.useState("");
   const [renaming, setRenaming] = React.useState(null);
   const [confirmId, setConfirmId] = React.useState(null);
+  const [deleting, setDeleting] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState("");
   const [listState, setListState] = React.useState("loading");
   const [synced, setSynced] = React.useState("");
+  const [creating, setCreating] = React.useState(false);
   const nameInput = React.useRef(null);
 
   const loadShelves = React.useCallback(async () => {
@@ -94,48 +97,111 @@ export default function Screen() {
     { books: 0, read: 0 },
   );
 
-  const createShelf = (e) => {
+  const createShelf = async (e) => {
     e.preventDefault();
-    const error = checkName(name, shelves, null);
-    if (error) {
-      setCreateError(error);
+    const value = name.trim();
+    // AC-014: an empty name is never sent to the server.
+    if (!value) {
+      setCreateError("A name is required.");
       setCreatedName("");
       return;
     }
-    const value = name.trim();
-    setShelves([
-      {
-        id: "shf_" + Math.floor(Math.random() * 9000 + 1000),
-        name: value,
-        books: 0,
-        read: 0,
-        created: TODAY,
-      },
-      ...shelves,
-    ]);
-    setName("");
-    setCreateError("");
-    setCreatedName(value);
+    // AC-013: a name longer than 100 characters is never sent to the server.
+    if (value.length > 100) {
+      setCreateError("The name may be at most 100 characters.");
+      setCreatedName("");
+      return;
+    }
+    setCreating(true);
+    try {
+      const { data, error } = await api.POST("/shelves", { body: { name: value } });
+      if (error) {
+        // AC-012: the server is the source of truth for whether the name is already used.
+        setCreateError(
+          error.code === "SHELF_NAME_TAKEN" ? "name is taken" : error.message || "name is taken",
+        );
+        setCreatedName("");
+        return;
+      }
+      setShelves((prev) => [normalizeShelf(data ?? { id: value, name: value }), ...prev]);
+      setName("");
+      setCreateError("");
+      setCreatedName(value);
+    } catch {
+      setCreateError("The shelf could not be created. Try again.");
+      setCreatedName("");
+    } finally {
+      setCreating(false);
+    }
   };
 
-  const saveRename = (e) => {
+  const saveRename = async (e) => {
     e.preventDefault();
-    const error = checkName(renaming.value, shelves, renaming.id);
+    const value = renaming.value.trim();
+    // AC-017: an empty name, or one longer than 100 characters, is never sent to the
+    // server.
+    const error = checkName(renaming.value);
     if (error) {
       setRenaming({ ...renaming, error });
       return;
     }
-    setShelves(
-      shelves.map((s) => (s.id === renaming.id ? { ...s, name: renaming.value.trim() } : s)),
-    );
-    setRenaming(null);
-    setCreatedName("");
+    setRenaming({ ...renaming, saving: true, error: "" });
+    try {
+      const { data, error: apiError } = await api.PATCH("/shelves/{shelfId}", {
+        params: { path: { shelfId: renaming.id } },
+        body: { name: value },
+      });
+      if (apiError) {
+        // AC-016: the server is the source of truth for whether the name is already
+        // used by another of this account's shelves.
+        setRenaming({
+          ...renaming,
+          saving: false,
+          error:
+            apiError.code === "SHELF_NAME_TAKEN"
+              ? "name is taken"
+              : apiError.message || "name is taken",
+        });
+        return;
+      }
+      setShelves(
+        shelves.map((s) =>
+          s.id === renaming.id ? normalizeShelf(data ?? { id: renaming.id, name: value }) : s,
+        ),
+      );
+      setRenaming(null);
+      setCreatedName("");
+    } catch {
+      setRenaming({
+        ...renaming,
+        saving: false,
+        error: "The shelf could not be renamed. Try again.",
+      });
+    }
   };
 
-  const deleteShelf = (id) => {
-    setShelves(shelves.filter((s) => s.id !== id));
-    setConfirmId(null);
-    setCreatedName("");
+  // AC-018 / AC-019: the shelf and its books are removed on the server before they
+  // disappear from the list, so the list the user sees next always matches what the
+  // account actually holds.
+  const deleteShelf = async (id) => {
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const { error } = await api.DELETE("/shelves/{shelfId}", {
+        params: { path: { shelfId: id } },
+      });
+      if (error) {
+        setDeleteError("The shelf could not be deleted. Try again.");
+        return;
+      }
+      setShelves((prev) => prev.filter((s) => s.id !== id));
+      setConfirmId(null);
+      setCreatedName("");
+    } catch {
+      setDeleteError("The shelf could not be deleted. Try again.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const items = shelves.map((s) => {
@@ -305,6 +371,7 @@ export default function Screen() {
           </div>
           <Button
             type="submit"
+            disabled={creating}
             className="min-h-[44px] px-6 text-[14px] transition-opacity duration-200 ease-in-out hover:opacity-90"
             style={{
               backgroundColor: fg,
@@ -313,7 +380,7 @@ export default function Screen() {
             }}
           >
             <Plus size={14} aria-hidden="true" className="mr-2 inline-block align-[-2px]" />
-            Create shelf
+            {creating ? "Creating…" : "Create shelf"}
           </Button>
         </form>
         <div className="mt-2 min-h-[20px]">
@@ -388,6 +455,7 @@ export default function Screen() {
                 />
                 <Button
                   type="submit"
+                  disabled={renaming.saving}
                   className="min-h-[44px] text-[14px]"
                   style={{
                     backgroundColor: fg,
@@ -395,7 +463,7 @@ export default function Screen() {
                     borderRadius: brand.radius,
                   }}
                 >
-                  Save name
+                  {renaming.saving ? "Saving…" : "Save name"}
                 </Button>
                 <Button
                   type="button"
@@ -449,6 +517,7 @@ export default function Screen() {
               </Button>
               <Button
                 autoFocus
+                disabled={deleting}
                 className="min-h-[44px] text-[14px]"
                 style={{
                   backgroundColor: fg,
@@ -458,9 +527,15 @@ export default function Screen() {
                 onClick={() => deleteShelf(confirmShelf.id)}
               >
                 <Trash size={14} aria-hidden="true" className="mr-2 inline-block align-[-2px]" />
-                Delete shelf and books
+                {deleting ? "Deleting…" : "Delete shelf and books"}
               </Button>
             </span>
+            {deleteError ? (
+              <p role="alert" className="w-full text-[13px] font-medium" style={{ color: fg }}>
+                <X size={13} aria-hidden="true" className="mr-1 inline-block align-[-2px]" />
+                {deleteError}
+              </p>
+            ) : null}
           </div>
         ) : null}
 
@@ -481,6 +556,7 @@ export default function Screen() {
                 setRenaming({ id: item.id, original: item.title, value: item.title, error: "" });
               } else {
                 setRenaming(null);
+                setDeleteError("");
                 setConfirmId(item.id);
               }
             }}

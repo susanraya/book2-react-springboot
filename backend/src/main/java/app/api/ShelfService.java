@@ -31,13 +31,35 @@ public class ShelfService {
     this.maxBooksPerShelf = maxBooksPerShelf;
   }
 
-  /** Create a shelf owned by the signed-in user. */
+  /**
+   * Create a shelf owned by the signed-in user, rejecting a name already used by one of their own
+   * shelves (AC-012).
+   */
   @Transactional
   public ShelfResponse createShelf(User owner, ShelfRequest request) {
+    if (shelveRepository.existsByUserAndName(owner, request.name())) {
+      throw new ApiException(ErrorCode.SHELF_NAME_TAKEN);
+    }
     Shelve shelf = new Shelve();
     shelf.setUser(owner);
     shelf.setName(request.name());
     shelf.setCreatedAt(LocalDateTime.now());
+    shelf = shelveRepository.save(shelf);
+    return toResponse(shelf);
+  }
+
+  /**
+   * Rename an owned shelf, rejecting a name already used by another of the owner's own shelves
+   * (AC-015, AC-016, AC-017).
+   */
+  @Transactional
+  public ShelfResponse renameShelf(User owner, Long shelfId, ShelfRequest request) {
+    Shelve shelf = ownedShelf(owner, shelfId);
+    if (!shelf.getName().equals(request.name())
+        && shelveRepository.existsByUserAndName(owner, request.name())) {
+      throw new ApiException(ErrorCode.SHELF_NAME_TAKEN);
+    }
+    shelf.setName(request.name());
     shelf = shelveRepository.save(shelf);
     return toResponse(shelf);
   }
@@ -90,9 +112,36 @@ public class ShelfService {
     shelveRepository.delete(shelf);
   }
 
+  /**
+   * Set an owned book's read status to the given value, or toggle it when none is given
+   * (AC-039-adjacent PATCH /books/{bookId}: title and author stay immutable).
+   */
+  @Transactional
+  public BookResponse updateBookReadStatus(User owner, Long bookId, BookUpdateRequest request) {
+    Book book = ownedBook(owner, bookId);
+    boolean newReadStatus =
+        request.read() != null ? request.read() : !Boolean.TRUE.equals(book.getIsRead());
+    book.setIsRead(newReadStatus);
+    book = bookRepository.save(book);
+    return toResponse(book);
+  }
+
+  /** Delete an owned book. */
+  @Transactional
+  public void deleteBook(User owner, Long bookId) {
+    Book book = ownedBook(owner, bookId);
+    bookRepository.delete(book);
+  }
+
   private Shelve ownedShelf(User owner, Long shelfId) {
     return shelveRepository
         .findByIdAndUser(shelfId, owner)
+        .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+  }
+
+  private Book ownedBook(User owner, Long bookId) {
+    return bookRepository
+        .findByIdAndUser(bookId, owner)
         .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
   }
 
