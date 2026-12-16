@@ -6,14 +6,14 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { setSessionToken } from "@/lib/api";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Input, Label } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 const { Check, X, Clock, AlertCircle, CheckCircle } = Icons;
 
 const PRODUCT = "Marginalia";
-const DEMO_EMAIL = "susan.raya@quorq.ai";
 
 const NOTICE = {
   title: "Your session ended",
@@ -89,14 +89,15 @@ export default function Screen() {
     if (fieldErrors[key]) setFieldErrors((e) => ({ ...e, [key]: "" }));
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
     if (busy) return;
 
     const next = {};
     const email = values.email.trim();
     if (!email) next.email = "Enter the email you signed up with.";
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = "That is missing an @ or a domain. Check it once.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      next.email = "That is missing an @ or a domain. Check it once.";
     if (!values.password) next.password = "Enter your password.";
 
     setFormError("");
@@ -112,26 +113,37 @@ export default function Screen() {
     }
 
     setStatus("signing-in");
-    timers.current.push(
-      setTimeout(() => {
-        const ok = email.toLowerCase() === DEMO_EMAIL && values.password.length >= 8;
-        if (ok) {
-          setStatus("signed-in");
-          timers.current.push(setTimeout(() => navigate("shelves"), 850));
-        } else {
-          setStatus("idle");
-          setFormError("That email and password do not match an account. Your email is still in the field, try the password again.");
-          timers.current.push(
-            setTimeout(() => {
-              if (passwordRef.current) {
-                passwordRef.current.focus();
-                passwordRef.current.select();
-              }
-            }, 0)
-          );
-        }
-      }, 800)
-    );
+
+    function failWithGenericMessage(message) {
+      setStatus("idle");
+      setFormError(message);
+      timers.current.push(
+        setTimeout(() => {
+          if (passwordRef.current) {
+            passwordRef.current.focus();
+            passwordRef.current.select();
+          }
+        }, 0),
+      );
+    }
+
+    try {
+      const { data, error } = await api.POST("/auth/signin", {
+        body: { email, password: values.password },
+      });
+
+      if (error) {
+        failWithGenericMessage(error.message || "Invalid email or password.");
+        return;
+      }
+
+      const token = data && data.sessionToken;
+      if (token) setSessionToken(token);
+      setStatus("signed-in");
+      timers.current.push(setTimeout(() => navigate("shelves"), 850));
+    } catch (err) {
+      failWithGenericMessage("We could not reach the server. Try again.");
+    }
   }
 
   const inputStyle = {
@@ -169,7 +181,9 @@ export default function Screen() {
 
       <header className="w-full border-b mg-hair" style={hair}>
         <div className="mx-auto flex w-full max-w-[1024px] items-center justify-between gap-[16px] px-[24px] py-[16px]">
-          <span style={{ fontFamily: brand.fontHeading, fontSize: "21px", lineHeight: 1.2 }}>{PRODUCT}</span>
+          <span style={{ fontFamily: brand.fontHeading, fontSize: "21px", lineHeight: 1.2 }}>
+            {PRODUCT}
+          </span>
           <Button
             type="button"
             onClick={() => navigate("sign-up")}
@@ -207,8 +221,12 @@ export default function Screen() {
             <h1 style={{ fontFamily: brand.fontHeading, fontSize: "24px", lineHeight: 1.25 }}>
               Sign in to your shelves
             </h1>
-            <p className="mt-[8px] text-[14px] leading-relaxed" style={{ color: brand.neutralColor }}>
-              Email and password. {PRODUCT} keeps the session on the server, so signing out here ends it everywhere on this device.
+            <p
+              className="mt-[8px] text-[14px] leading-relaxed"
+              style={{ color: brand.neutralColor }}
+            >
+              Email and password. {PRODUCT} keeps the session on the server, so signing out here
+              ends it everywhere on this device.
             </p>
 
             {noticeOpen && status !== "signed-in" ? (
@@ -220,7 +238,10 @@ export default function Screen() {
                 <Clock aria-hidden="true" className="mt-[2px] h-4 w-4 shrink-0" />
                 <div className="flex-1">
                   <p className="text-[14px] font-medium">{NOTICE.title}</p>
-                  <p className="mt-[4px] text-[13px] leading-relaxed" style={{ color: brand.neutralColor }}>
+                  <p
+                    className="mt-[4px] text-[13px] leading-relaxed"
+                    style={{ color: brand.neutralColor }}
+                  >
                     {NOTICE.body}
                   </p>
                 </div>
@@ -247,7 +268,10 @@ export default function Screen() {
                 </p>
                 <div
                   className="mt-[16px] h-[4px] w-full overflow-hidden rounded-full"
-                  style={{ backgroundColor: "color-mix(in srgb, " + brand.primaryColor + " 12%, transparent)" }}
+                  style={{
+                    backgroundColor:
+                      "color-mix(in srgb, " + brand.primaryColor + " 12%, transparent)",
+                  }}
                 >
                   <div
                     className="h-full"
@@ -268,7 +292,8 @@ export default function Screen() {
                     className="mg-enter mb-[16px] flex items-start gap-[8px] rounded-[6px] border p-[12px]"
                     style={{
                       borderColor: brand.primaryColor,
-                      backgroundColor: "color-mix(in srgb, " + brand.primaryColor + " 6%, transparent)",
+                      backgroundColor:
+                        "color-mix(in srgb, " + brand.primaryColor + " 6%, transparent)",
                     }}
                   >
                     <AlertCircle aria-hidden="true" className="mt-[2px] h-4 w-4 shrink-0" />
@@ -296,7 +321,10 @@ export default function Screen() {
                     style={errorStyle("email")}
                   />
                   {fieldErrors.email ? (
-                    <p id="signin-email-error" className="mg-enter mt-[4px] flex items-center gap-[4px] text-[13px]">
+                    <p
+                      id="signin-email-error"
+                      className="mg-enter mt-[4px] flex items-center gap-[4px] text-[13px]"
+                    >
                       <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                       {fieldErrors.email}
                     </p>
@@ -332,7 +360,10 @@ export default function Screen() {
                     style={errorStyle("password")}
                   />
                   {fieldErrors.password ? (
-                    <p id="signin-password-error" className="mg-enter mt-[4px] flex items-center gap-[4px] text-[13px]">
+                    <p
+                      id="signin-password-error"
+                      className="mg-enter mt-[4px] flex items-center gap-[4px] text-[13px]"
+                    >
                       <AlertCircle aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                       {fieldErrors.password}
                     </p>
@@ -371,9 +402,11 @@ export default function Screen() {
                   </button>
                   .
                 </p>
-                <p className="mt-[8px] text-[13px] leading-relaxed" style={{ color: brand.neutralColor }}>
-                  This version has no password reset. In the prototype, sign in as {DEMO_EMAIL} with
-                  {" "}&lt;any-password-of-eight-or-more&gt;.
+                <p
+                  className="mt-[8px] text-[13px] leading-relaxed"
+                  style={{ color: brand.neutralColor }}
+                >
+                  This version has no password reset.
                 </p>
               </form>
             )}
@@ -392,7 +425,10 @@ export default function Screen() {
                 style={i === 0 ? undefined : hair}
               >
                 <h3 className="text-[14px] font-medium">{p.head}</h3>
-                <p className="mt-[4px] text-[14px] leading-relaxed" style={{ color: brand.neutralColor }}>
+                <p
+                  className="mt-[4px] text-[14px] leading-relaxed"
+                  style={{ color: brand.neutralColor }}
+                >
                   {p.body}
                 </p>
               </li>
@@ -400,8 +436,8 @@ export default function Screen() {
           </ul>
           <div className="mt-[8px] border-t mg-hair pt-[16px]" style={hair}>
             <p className="text-[13px] leading-relaxed" style={{ color: brand.neutralColor }}>
-              Signed out visitors see this page and the sign-up page. A saved link to a shelf brings you back here until a
-              session is running.
+              Signed out visitors see this page and the sign-up page. A saved link to a shelf brings
+              you back here until a session is running.
             </p>
           </div>
         </aside>

@@ -28,3 +28,6 @@ sh mvnw test
 sh mvnw checkstyle:check spotless:check
 sh mvnw spotless:apply
 ```
+
+The per-shelf book limit is a server configuration value, `MAX_BOOKS_PER_SHELF` (see
+`.env.example`), defaulting to 50 when unset. There is no per-user setting for it.

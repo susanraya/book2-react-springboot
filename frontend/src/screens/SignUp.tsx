@@ -6,10 +6,11 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
+import { setSessionToken } from "@/lib/api";
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 const { Button, Card, CardContent, Input, Label } = UI;
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
+
 const { Check, AlertCircle, CheckCircle } = Icons;
 
 // Sign Up — book2 react springboot
@@ -17,13 +18,6 @@ const { Check, AlertCircle, CheckCircle } = Icons;
 // no SSO, no MFA, and specific copy for "email already registered" / "both are required".
 
 const PRODUCT = "book2 react springboot";
-
-// Emails that already have an account (stands in for POST /auth/signup returning 409).
-const REGISTERED_EMAILS = [
-  "mara.okonkwo@fastmail.com",
-  "theo.lindqvist@posteo.de",
-  "susan.raya@quorq.ai",
-];
 
 // The shelf motif: book spines of varied width and height standing on a hairline.
 const SPINES = [
@@ -45,7 +39,15 @@ const FACTS = [
 
 function rgba(hex, a) {
   const h = String(hex).replace("#", "");
-  const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
+  const n = parseInt(
+    h.length === 3
+      ? h
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : h,
+    16,
+  );
   return "rgba(" + ((n >> 16) & 255) + ", " + ((n >> 8) & 255) + ", " + (n & 255) + ", " + a + ")";
 }
 
@@ -84,8 +86,9 @@ export default function Screen() {
     color: fg,
   };
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
+    if (status === "submitting") return;
     const value = email.trim();
     const next = {};
 
@@ -111,16 +114,34 @@ export default function Screen() {
     }
 
     setStatus("submitting");
-    timer.current = setTimeout(() => {
-      if (REGISTERED_EMAILS.indexOf(value.toLowerCase()) !== -1) {
+
+    try {
+      const { data, error } = await api.POST("/auth/signup", {
+        body: { email: value, password },
+      });
+
+      if (error) {
         setStatus("idle");
-        setFormError("taken");
+        if (error.code === "EMAIL_ALREADY_REGISTERED") {
+          setFormError("taken");
+        } else {
+          const both = error.message || "Email and password are both required.";
+          setErrors({ email: both, password: both });
+        }
         if (emailRef.current) emailRef.current.focus();
         return;
       }
+
+      const token = data && data.sessionToken;
+      if (token) setSessionToken(token);
       setCreatedFor(value);
       setStatus("done");
-    }, 850);
+    } catch (err) {
+      setStatus("idle");
+      setErrors({});
+      setFormError("network");
+      if (emailRef.current) emailRef.current.focus();
+    }
   }
 
   const busy = status === "submitting";
@@ -163,10 +184,7 @@ export default function Screen() {
         }
       `}</style>
 
-      <header
-        className="w-full"
-        style={{ borderBottom: "1px solid " + line }}
-      >
+      <header className="w-full" style={{ borderBottom: "1px solid " + line }}>
         <div className="mx-auto flex w-full max-w-[1024px] items-center justify-between gap-4 px-6 py-4">
           <span style={{ fontFamily: brand.fontHeading, fontSize: "21px", lineHeight: 1.2 }}>
             {PRODUCT}
@@ -197,7 +215,10 @@ export default function Screen() {
             <h1 style={{ fontFamily: brand.fontHeading, fontSize: "24px", lineHeight: 1.25 }}>
               Start a bookshelf that is only yours
             </h1>
-            <p className="mt-4 max-w-[52ch]" style={{ fontSize: "16px", lineHeight: 1.55, color: muted }}>
+            <p
+              className="mt-4 max-w-[52ch]"
+              style={{ fontSize: "16px", lineHeight: 1.55, color: muted }}
+            >
               An account takes an email and a password. Nothing else. From there you make shelves,
               add a title and an author, and mark what you have finished reading.
             </p>
@@ -217,13 +238,23 @@ export default function Screen() {
                   />
                 ))}
               </div>
-              <div style={{ height: "1px", backgroundColor: rgba(brand.primaryColor, 0.45), marginTop: "4px" }} />
+              <div
+                style={{
+                  height: "1px",
+                  backgroundColor: rgba(brand.primaryColor, 0.45),
+                  marginTop: "4px",
+                }}
+              />
             </div>
 
             <ul className="mt-6 space-y-3" style={{ fontVariantNumeric: "tabular-nums" }}>
               {FACTS.map((fact) => (
                 <li key={fact} className="flex items-start gap-3">
-                  <Check aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" style={{ color: fg }} />
+                  <Check
+                    aria-hidden="true"
+                    className="mt-1 h-4 w-4 shrink-0"
+                    style={{ color: fg }}
+                  />
                   <span style={{ fontSize: "14px", lineHeight: 1.55, color: muted }}>{fact}</span>
                 </li>
               ))}
@@ -237,7 +268,8 @@ export default function Screen() {
               borderRadius: "6px",
               border: "1px solid " + line,
               backgroundColor: brand.backgroundColor,
-              boxShadow: "rgba(0, 0, 0, 0.12) 0px 2px 4px 0px, rgba(0, 0, 0, 0.08) 0px 8px 12px 0px",
+              boxShadow:
+                "rgba(0, 0, 0, 0.12) 0px 2px 4px 0px, rgba(0, 0, 0, 0.08) 0px 8px 12px 0px",
             }}
           >
             <CardContent className="p-6">
@@ -289,7 +321,11 @@ export default function Screen() {
                         backgroundColor: surface,
                       }}
                     >
-                      <AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" style={{ color: fg }} />
+                      <AlertCircle
+                        aria-hidden="true"
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        style={{ color: fg }}
+                      />
                       <div>
                         <p style={{ fontSize: "14px", lineHeight: 1.5 }}>
                           That email is already registered.
@@ -306,11 +342,36 @@ export default function Screen() {
                     </div>
                   ) : null}
 
+                  {formError === "network" ? (
+                    <div
+                      role="alert"
+                      className="b2-rise mt-4 flex items-start gap-3 p-3"
+                      style={{
+                        borderRadius: "6px",
+                        border: "1px solid " + rgba(brand.primaryColor, 0.45),
+                        backgroundColor: surface,
+                      }}
+                    >
+                      <AlertCircle
+                        aria-hidden="true"
+                        className="mt-0.5 h-4 w-4 shrink-0"
+                        style={{ color: fg }}
+                      />
+                      <p style={{ fontSize: "14px", lineHeight: 1.5 }}>
+                        We could not reach the server. Try again.
+                      </p>
+                    </div>
+                  ) : null}
+
                   <div className="mt-6">
                     <Label htmlFor="signup-email" style={{ fontSize: "14px", color: fg }}>
                       Email
                     </Label>
-                    <p id="signup-email-hint" className="mt-1" style={{ fontSize: "13px", color: muted }}>
+                    <p
+                      id="signup-email-hint"
+                      className="mt-1"
+                      style={{ fontSize: "13px", color: muted }}
+                    >
                       You will sign in with this address.
                     </p>
                     <Input
@@ -349,12 +410,21 @@ export default function Screen() {
                         type="button"
                         onClick={() => setShowPassword((v) => !v)}
                         className="underline underline-offset-4"
-                        style={{ fontSize: "13px", color: muted, background: "none", padding: "4px" }}
+                        style={{
+                          fontSize: "13px",
+                          color: muted,
+                          background: "none",
+                          padding: "4px",
+                        }}
                       >
                         {showPassword ? "Hide password" : "Show password"}
                       </button>
                     </div>
-                    <p id="signup-password-hint" className="mt-1" style={{ fontSize: "13px", color: muted }}>
+                    <p
+                      id="signup-password-hint"
+                      className="mt-1"
+                      style={{ fontSize: "13px", color: muted }}
+                    >
                       At least 8 characters. Stored hashed, never in plain text.
                     </p>
                     <Input

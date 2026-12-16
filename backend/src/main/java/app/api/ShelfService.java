@@ -1,0 +1,111 @@
+package app.api;
+
+import app.model.Book;
+import app.model.BookRepository;
+import app.model.Shelve;
+import app.model.ShelveRepository;
+import app.model.User;
+import java.time.LocalDateTime;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Creates and lists a user's own shelves and books, and enforces the per-shelf book limit (US-017,
+ * NFR-007): a server configuration value, defaulting to 50, with no per-user UI control.
+ */
+@Service
+public class ShelfService {
+
+  private final ShelveRepository shelveRepository;
+  private final BookRepository bookRepository;
+  private final int maxBooksPerShelf;
+
+  public ShelfService(
+      ShelveRepository shelveRepository,
+      BookRepository bookRepository,
+      @Value("${app.max-books-per-shelf}") int maxBooksPerShelf) {
+    this.shelveRepository = shelveRepository;
+    this.bookRepository = bookRepository;
+    this.maxBooksPerShelf = maxBooksPerShelf;
+  }
+
+  /** Create a shelf owned by the signed-in user. */
+  @Transactional
+  public ShelfResponse createShelf(User owner, ShelfRequest request) {
+    Shelve shelf = new Shelve();
+    shelf.setUser(owner);
+    shelf.setName(request.name());
+    shelf.setCreatedAt(LocalDateTime.now());
+    shelf = shelveRepository.save(shelf);
+    return toResponse(shelf);
+  }
+
+  /** List the signed-in user's own shelves. */
+  @Transactional(readOnly = true)
+  public List<ShelfResponse> listShelves(User owner) {
+    return shelveRepository.findByUserOrderByCreatedAtDesc(owner).stream()
+        .map(this::toResponse)
+        .toList();
+  }
+
+  /** List the books on an owned shelf, newest first. */
+  @Transactional(readOnly = true)
+  public List<BookResponse> listBooks(User owner, Long shelfId) {
+    Shelve shelf = ownedShelf(owner, shelfId);
+    return bookRepository.findByShelfOrderByCreatedAtDesc(shelf).stream()
+        .map(this::toResponse)
+        .toList();
+  }
+
+  /**
+   * Add a book to an owned shelf, rejecting the request once the shelf already holds the configured
+   * maximum (AC-036, AC-037).
+   */
+  @Transactional
+  public BookResponse addBook(User owner, Long shelfId, BookRequest request) {
+    Shelve shelf = ownedShelf(owner, shelfId);
+    long currentBookCount = bookRepository.countByShelf(shelf);
+    if (!shelf.canAcceptAnotherBook(currentBookCount, maxBooksPerShelf)) {
+      throw new ApiException(ErrorCode.SHELF_FULL);
+    }
+
+    Book book = new Book();
+    book.setShelf(shelf);
+    book.setUser(owner);
+    book.setTitle(request.title());
+    book.setAuthor(request.author());
+    book.setIsRead(false);
+    book.setCreatedAt(LocalDateTime.now());
+    book = bookRepository.save(book);
+    return toResponse(book);
+  }
+
+  /** Delete an owned shelf and all of its books. */
+  @Transactional
+  public void deleteShelf(User owner, Long shelfId) {
+    Shelve shelf = ownedShelf(owner, shelfId);
+    bookRepository.deleteByShelf(shelf);
+    shelveRepository.delete(shelf);
+  }
+
+  private Shelve ownedShelf(User owner, Long shelfId) {
+    return shelveRepository
+        .findByIdAndUser(shelfId, owner)
+        .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+  }
+
+  private ShelfResponse toResponse(Shelve shelf) {
+    return new ShelfResponse(String.valueOf(shelf.getId()), shelf.getName());
+  }
+
+  private BookResponse toResponse(Book book) {
+    return new BookResponse(
+        String.valueOf(book.getId()),
+        book.getTitle(),
+        book.getAuthor(),
+        book.getIsRead(),
+        book.getCreatedAt());
+  }
+}
