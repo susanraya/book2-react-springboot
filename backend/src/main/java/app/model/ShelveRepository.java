@@ -10,4 +10,6 @@ public interface ShelveRepository extends JpaRepository<Shelve, Long> {
   List<Shelve> findByUserOrderByCreatedAtDesc(User user);
 
   Optional<Shelve> findByIdAndUser(Long id, User user);
+
+  boolean existsByUserAndName(User user, String name);
 }

@@ -123,6 +123,10 @@ public class ApiController {
       responseCode = "400",
       description = "Name is required or too long.",
       content = @Content(schema = @Schema(implementation = ApiError.class)))
+  @ApiResponse(
+      responseCode = "409",
+      description = "A shelf with this name already exists for the signed-in user.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
   @PostMapping("/shelves")
   @ResponseStatus(HttpStatus.CREATED)
   public ShelfResponse postShelves(

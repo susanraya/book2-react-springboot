@@ -1,6 +1,7 @@
 package app.api;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -17,7 +18,23 @@ public class GlobalExceptionHandler {
 
   @ExceptionHandler(MethodArgumentNotValidException.class)
   public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex) {
-    ErrorCode code = ErrorCode.VALIDATION_REQUIRED_FIELDS;
+    ErrorCode code = resolveValidationErrorCode(ex);
     return ResponseEntity.status(code.getStatus()).body(new ApiError(code, code.getMessage()));
+  }
+
+  /**
+   * Picks the error reported for a failed request body validation: a shelf name that is blank
+   * (AC-014) or too long (AC-013) gets its own message; every other field falls back to the generic
+   * required-fields message.
+   */
+  private ErrorCode resolveValidationErrorCode(MethodArgumentNotValidException ex) {
+    if (ex.getBindingResult().getTarget() instanceof ShelfRequest) {
+      FieldError nameError = ex.getBindingResult().getFieldError("name");
+      if (nameError != null && "Size".equals(nameError.getCode())) {
+        return ErrorCode.SHELF_NAME_TOO_LONG;
+      }
+      return ErrorCode.SHELF_NAME_REQUIRED;
+    }
+    return ErrorCode.VALIDATION_REQUIRED_FIELDS;
   }
 }

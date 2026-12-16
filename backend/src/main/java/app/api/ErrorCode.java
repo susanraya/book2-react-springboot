@@ -9,7 +9,10 @@ public enum ErrorCode {
   INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password."),
   SESSION_INVALID(HttpStatus.UNAUTHORIZED, "You must be signed in."),
   NOT_FOUND(HttpStatus.NOT_FOUND, "Not found."),
-  SHELF_FULL(HttpStatus.CONFLICT, "This shelf is full.");
+  SHELF_FULL(HttpStatus.CONFLICT, "This shelf is full."),
+  SHELF_NAME_TAKEN(HttpStatus.CONFLICT, "name is taken"),
+  SHELF_NAME_REQUIRED(HttpStatus.BAD_REQUEST, "a name is required"),
+  SHELF_NAME_TOO_LONG(HttpStatus.BAD_REQUEST, "the name may be at most 100 characters");
 
   private final HttpStatus status;
   private final String message;

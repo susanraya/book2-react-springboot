@@ -31,9 +31,15 @@ public class ShelfService {
     this.maxBooksPerShelf = maxBooksPerShelf;
   }
 
-  /** Create a shelf owned by the signed-in user. */
+  /**
+   * Create a shelf owned by the signed-in user, rejecting a name already used by one of their own
+   * shelves (AC-012).
+   */
   @Transactional
   public ShelfResponse createShelf(User owner, ShelfRequest request) {
+    if (shelveRepository.existsByUserAndName(owner, request.name())) {
+      throw new ApiException(ErrorCode.SHELF_NAME_TAKEN);
+    }
     Shelve shelf = new Shelve();
     shelf.setUser(owner);
     shelf.setName(request.name());

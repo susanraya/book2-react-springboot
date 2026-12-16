@@ -66,6 +66,7 @@ export default function Screen() {
   const [confirmId, setConfirmId] = React.useState(null);
   const [listState, setListState] = React.useState("loading");
   const [synced, setSynced] = React.useState("");
+  const [creating, setCreating] = React.useState(false);
   const nameInput = React.useRef(null);
 
   const loadShelves = React.useCallback(async () => {
@@ -94,28 +95,42 @@ export default function Screen() {
     { books: 0, read: 0 },
   );
 
-  const createShelf = (e) => {
+  const createShelf = async (e) => {
     e.preventDefault();
-    const error = checkName(name, shelves, null);
-    if (error) {
-      setCreateError(error);
+    const value = name.trim();
+    // AC-014: an empty name is never sent to the server.
+    if (!value) {
+      setCreateError("A name is required.");
       setCreatedName("");
       return;
     }
-    const value = name.trim();
-    setShelves([
-      {
-        id: "shf_" + Math.floor(Math.random() * 9000 + 1000),
-        name: value,
-        books: 0,
-        read: 0,
-        created: TODAY,
-      },
-      ...shelves,
-    ]);
-    setName("");
-    setCreateError("");
-    setCreatedName(value);
+    // AC-013: a name longer than 100 characters is never sent to the server.
+    if (value.length > 100) {
+      setCreateError("The name may be at most 100 characters.");
+      setCreatedName("");
+      return;
+    }
+    setCreating(true);
+    try {
+      const { data, error } = await api.POST("/shelves", { body: { name: value } });
+      if (error) {
+        // AC-012: the server is the source of truth for whether the name is already used.
+        setCreateError(
+          error.code === "SHELF_NAME_TAKEN" ? "name is taken" : error.message || "name is taken",
+        );
+        setCreatedName("");
+        return;
+      }
+      setShelves((prev) => [normalizeShelf(data ?? { id: value, name: value }), ...prev]);
+      setName("");
+      setCreateError("");
+      setCreatedName(value);
+    } catch {
+      setCreateError("The shelf could not be created. Try again.");
+      setCreatedName("");
+    } finally {
+      setCreating(false);
+    }
   };
 
   const saveRename = (e) => {
@@ -305,6 +320,7 @@ export default function Screen() {
           </div>
           <Button
             type="submit"
+            disabled={creating}
             className="min-h-[44px] px-6 text-[14px] transition-opacity duration-200 ease-in-out hover:opacity-90"
             style={{
               backgroundColor: fg,
@@ -313,7 +329,7 @@ export default function Screen() {
             }}
           >
             <Plus size={14} aria-hidden="true" className="mr-2 inline-block align-[-2px]" />
-            Create shelf
+            {creating ? "Creating…" : "Create shelf"}
           </Button>
         </form>
         <div className="mt-2 min-h-[20px]">

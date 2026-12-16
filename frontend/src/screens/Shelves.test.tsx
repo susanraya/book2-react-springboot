@@ -148,6 +148,94 @@ describe("Shelves", () => {
     });
   });
 
+  it("[AC-011] creates a shelf and shows it in the shelf list", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
+    vi.mocked(api.POST).mockResolvedValue({
+      data: { id: "shf_1", name: "To Read" },
+      error: undefined,
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/No shelves yet/)).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText("Shelf name"), "To Read");
+    await user.click(screen.getByRole("button", { name: "Create shelf" }));
+
+    expect(api.POST).toHaveBeenCalledWith("/shelves", { body: { name: "To Read" } });
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-012] does not create the shelf and says the name is taken", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+    vi.mocked(api.POST).mockResolvedValue({
+      data: undefined,
+      error: { code: "SHELF_NAME_TAKEN", message: "name is taken" },
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText("Shelf name"), "To Read");
+    await user.click(screen.getByRole("button", { name: "Create shelf" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("name is taken");
+    });
+    expect(api.GET).toHaveBeenCalledTimes(1);
+  });
+
+  it("[AC-013] does not create the shelf and says the name may be at most 100 characters", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/No shelves yet/)).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText("Shelf name"), "a".repeat(101));
+    await user.click(screen.getByRole("button", { name: "Create shelf" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "The name may be at most 100 characters.",
+      );
+    });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("[AC-014] does not create the shelf and says a name is required", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/No shelves yet/)).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Create shelf" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("A name is required.");
+    });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
   it("[AC-038] never asks for payment, billing or subscription details", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
 
