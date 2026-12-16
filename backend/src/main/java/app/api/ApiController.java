@@ -167,10 +167,10 @@ public class ApiController {
       description = "The shelf does not exist or is not owned by the signed-in user.",
       content = @Content(schema = @Schema(implementation = ApiError.class)))
   @DeleteMapping("/shelves/{shelfId}")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void deleteShelvesByShelfid(
+  public Map<String, String> deleteShelvesByShelfid(
       HttpServletRequest request, @PathVariable("shelfId") String shelfId) {
     shelfService.deleteShelf(currentUser(request), parseShelfId(shelfId));
+    return Map.of("status", "deleted");
   }
 
   /** List books on an owned shelf newest-first with title, author, read status. */
