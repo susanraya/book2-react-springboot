@@ -98,6 +98,10 @@ public class ApiController {
   @Operation(
       operationId = "get_me",
       summary = "Return the current signed-in user; used by the SPA to gate private views.")
+  @ApiResponse(
+      responseCode = "401",
+      description = "You must be signed in.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
   @GetMapping("/me")
   public MeResponse getMe(HttpServletRequest request) {
     User user = currentUser(request);

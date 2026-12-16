@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { NavLink, Navigate, Outlet, Route, Routes } from "react-router-dom";
 
 import SignIn from "@/screens/SignIn";
@@ -12,11 +13,33 @@ import { getSessionToken } from "@/lib/api";
 // is covered: see src/api/session-guard.ts (AC-010).
 api.use(sessionGuard);
 
-// Guards the shelves and book pages: once the session has ended (sign-out, or it
-// never existed), opening one of these routes by the back button or a saved link is
-// treated as a signed-out visitor, not as the page it asked for.
+// Guards the shelves and book pages and, through them, every shelf/book action a
+// screen behind them makes. A stored token only means someone once signed in: it may
+// belong to a session that has since ended, so before any private content renders it
+// is checked against the server with GET /me (AC-008). Nothing is rendered while that
+// check is in flight, so a stale or forged token never shows private content, if only
+// for a moment.
 function RequireSession() {
-  return getSessionToken() ? <Outlet /> : <Navigate to="/sign-in" replace />;
+  const [session, setSession] = useState<"checking" | "authed" | "guest">(() =>
+    getSessionToken() ? "checking" : "guest",
+  );
+
+  useEffect(() => {
+    if (!getSessionToken()) {
+      setSession("guest");
+      return;
+    }
+    let cancelled = false;
+    api.GET("/me").then(({ error }) => {
+      if (!cancelled) setSession(error ? "guest" : "authed");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (session === "checking") return null;
+  return session === "authed" ? <Outlet /> : <Navigate to="/sign-in" replace />;
 }
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
