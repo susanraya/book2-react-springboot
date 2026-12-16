@@ -1,0 +1,117 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { api } from "@/api/client";
+
+import Screen from "./ShelfDetail";
+
+vi.mock("@/api/client", () => ({
+  api: {
+    GET: vi.fn(),
+  },
+}));
+
+function renderScreen() {
+  return render(
+    <MemoryRouter>
+      <Screen />
+    </MemoryRouter>,
+  );
+}
+
+function mockShelfAndBooks(shelves, books) {
+  vi.mocked(api.GET).mockImplementation((path) => {
+    if (path === "/shelves") {
+      return Promise.resolve({ data: shelves, error: undefined });
+    }
+    if (path === "/shelves/{shelfId}/books") {
+      return Promise.resolve({ data: books, error: undefined });
+    }
+    return Promise.resolve({ data: undefined, error: undefined });
+  });
+}
+
+describe("ShelfDetail", () => {
+  afterEach(() => {
+    vi.mocked(api.GET).mockReset();
+  });
+
+  it("[AC-034] fetches the saved shelf and its books from the server on entry", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [
+        { id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true },
+        { id: "bk_2", title: "Piranesi", author: "Susanna Clarke", isRead: false },
+      ],
+    );
+
+    renderScreen();
+
+    expect(api.GET).toHaveBeenCalledWith("/shelves");
+    await waitFor(() => {
+      expect(screen.getByText("Currently reading")).toBeInTheDocument();
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+      expect(screen.getByText("Piranesi")).toBeInTheDocument();
+    });
+    expect(api.GET).toHaveBeenCalledWith("/shelves/{shelfId}/books", {
+      params: { path: { shelfId: "shl_7" } },
+    });
+  });
+
+  it("[AC-035] fetches the books again on every entry, not stale client state", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [{ id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true }],
+    );
+    const { unmount } = renderScreen();
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+    unmount();
+
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [{ id: "bk_9", title: "Restarted find", author: "A. Writer", isRead: false }],
+    );
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Restarted find")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Orbital")).not.toBeInTheDocument();
+  });
+
+  it("[AC-034] shows the empty message when the shelf has no saved books", async () => {
+    mockShelfAndBooks([{ id: "shl_7", name: "Currently reading" }], []);
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("This shelf is empty")).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-034] shows a way to retry when the shelf cannot be loaded from the server", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new Error("network error"));
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    });
+
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [{ id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true }],
+    );
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+  });
+});

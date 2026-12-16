@@ -18,15 +18,6 @@ const MAX_BOOKS_PER_SHELF = 50;
 const ACCOUNT_EMAIL = "susan.raya@quorq.ai";
 const TODAY = "15 Dec 2026";
 
-const INITIAL_SHELVES = [
-  { id: "shf_7421", name: "To Read", books: 23, read: 4, created: "2 Nov 2026" },
-  { id: "shf_6110", name: "Finished in 2026", books: 50, read: 50, created: "7 Jan 2026" },
-  { id: "shf_8033", name: "Borrowed from Mira", books: 4, read: 1, created: "8 Dec 2026" },
-  { id: "shf_5290", name: "Short stories", books: 17, read: 11, created: "21 Sep 2026" },
-  { id: "shf_4477", name: "Spring semester, 2027", books: 0, read: 0, created: "14 Dec 2026" },
-  { id: "shf_3918", name: "Cookbooks in the kitchen", books: 9, read: 6, created: "3 Aug 2026" },
-];
-
 function checkName(raw, shelves, exceptId) {
   const value = raw.trim();
   if (!value) return "A name is required.";
@@ -39,6 +30,27 @@ function checkName(raw, shelves, exceptId) {
   return "";
 }
 
+function formatDate(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function formatTime(date) {
+  return date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+function normalizeShelf(s) {
+  return {
+    id: String(s.id),
+    name: s.name,
+    books: typeof s.books === "number" ? s.books : undefined,
+    read: typeof s.read === "number" ? s.read : undefined,
+    created: formatDate(s.createdAt ?? s.created_at),
+  };
+}
+
 export default function Screen() {
   const navigate = useNavigate();
   const fg = brand.primaryColor;
@@ -46,29 +58,39 @@ export default function Screen() {
   const hairline = "rgba(23, 23, 23, 0.12)";
   const tint = "rgba(23, 23, 23, 0.035)";
 
-  const [shelves, setShelves] = React.useState(INITIAL_SHELVES);
+  const [shelves, setShelves] = React.useState([]);
   const [name, setName] = React.useState("");
   const [createError, setCreateError] = React.useState("");
   const [createdName, setCreatedName] = React.useState("");
   const [renaming, setRenaming] = React.useState(null);
   const [confirmId, setConfirmId] = React.useState(null);
-  const [listState, setListState] = React.useState("ready");
-  const [stale, setStale] = React.useState(true);
-  const [synced, setSynced] = React.useState("09:12");
+  const [listState, setListState] = React.useState("loading");
+  const [synced, setSynced] = React.useState("");
   const nameInput = React.useRef(null);
 
-  React.useEffect(() => {
-    if (listState !== "loading") return;
-    const t = setTimeout(() => {
+  const loadShelves = React.useCallback(async () => {
+    setListState("loading");
+    try {
+      const { data, error } = await api.GET("/shelves");
+      if (error) throw new Error("request failed");
+      const list = Array.isArray(data) ? data : [];
+      setShelves(list.map(normalizeShelf));
       setListState("ready");
-      setStale(false);
-      setSynced("12:41");
-    }, 700);
-    return () => clearTimeout(t);
-  }, [listState]);
+      setSynced(formatTime(new Date()));
+    } catch {
+      setListState("error");
+    }
+  }, []);
+
+  // AC-034 / AC-035: whatever was saved is fetched fresh every time this screen is
+  // entered - after sign-in, or after the application has restarted - instead of
+  // relying on whatever shelves happened to be sitting in client state already.
+  React.useEffect(() => {
+    loadShelves();
+  }, [loadShelves]);
 
   const totals = shelves.reduce(
-    (acc, s) => ({ books: acc.books + s.books, read: acc.read + s.read }),
+    (acc, s) => ({ books: acc.books + (s.books ?? 0), read: acc.read + (s.read ?? 0) }),
     { books: 0, read: 0 },
   );
 
@@ -116,13 +138,24 @@ export default function Screen() {
     setCreatedName("");
   };
 
-  const items = shelves.map((s) => ({
-    id: s.id,
-    title: s.name,
-    subtitle: (s.books === 1 ? "1 book" : s.books + " books") + ", " + s.read + " read",
-    meta: "Created " + s.created,
-    badge: s.books >= MAX_BOOKS_PER_SHELF ? "Full" : s.books === 0 ? "No books yet" : undefined,
-  }));
+  const items = shelves.map((s) => {
+    const hasCounts = typeof s.books === "number";
+    return {
+      id: s.id,
+      title: s.name,
+      subtitle: hasCounts
+        ? (s.books === 1 ? "1 book" : s.books + " books") + ", " + (s.read ?? 0) + " read"
+        : undefined,
+      meta: s.created ? "Created " + s.created : undefined,
+      badge: hasCounts
+        ? s.books >= MAX_BOOKS_PER_SHELF
+          ? "Full"
+          : s.books === 0
+            ? "No books yet"
+            : undefined
+        : undefined,
+    };
+  });
 
   const confirmShelf = shelves.find((s) => s.id === confirmId);
   const nameCount = name.trim().length;
@@ -142,6 +175,12 @@ export default function Screen() {
     borderRadius: brand.radius,
     backgroundColor: brand.backgroundColor,
   };
+
+  // The top banner above already carries the error message and its own "Try again"
+  // button when a fetch fails; the list itself just shows what it currently has (empty
+  // while nothing has loaded yet) so there is a single retry affordance on screen.
+  const listDataState =
+    listState === "loading" ? "loading" : shelves.length === 0 ? "empty" : "ready";
 
   return (
     <div
@@ -182,13 +221,13 @@ export default function Screen() {
             className="text-[13px]"
             style={{ color: muted, fontVariantNumeric: "tabular-nums" }}
           >
-            {stale ? "Saved copy from " + synced : "Synced " + synced}
+            {listState === "error" ? "Could not refresh" : synced ? "Synced " + synced : "Loading…"}
           </span>
           <Button
             variant="ghost"
             className="min-h-[44px] text-[14px]"
             style={{ color: fg }}
-            onClick={() => setListState("loading")}
+            onClick={loadShelves}
             disabled={listState === "loading"}
           >
             {listState === "loading" ? "Refreshing" : "Refresh"}
@@ -204,7 +243,7 @@ export default function Screen() {
         </div>
       </header>
 
-      {stale ? (
+      {listState === "error" ? (
         <div
           data-rise
           role="status"
@@ -213,8 +252,8 @@ export default function Screen() {
         >
           <p className="max-w-[60ch] text-[14px]">
             <AlertCircle size={14} aria-hidden="true" className="mr-2 inline-block align-[-2px]" />
-            The last refresh could not reach the server. These shelves are the copy saved at{" "}
-            {synced} today, so a change made on another device may be missing.
+            The shelves could not be loaded from the server. Try again to fetch your saved shelves
+            and books.
           </p>
           <Button
             className="min-h-[44px] text-[14px]"
@@ -223,7 +262,7 @@ export default function Screen() {
               color: brand.backgroundColor,
               borderRadius: brand.radius,
             }}
-            onClick={() => setListState("loading")}
+            onClick={loadShelves}
           >
             Try again
           </Button>
@@ -396,8 +435,8 @@ export default function Screen() {
           >
             <p className="max-w-[60ch] text-[14px]">
               Delete {confirmShelf.name}? The{" "}
-              <span style={{ fontVariantNumeric: "tabular-nums" }}>{confirmShelf.books}</span> books
-              on it are deleted with the shelf, and that cannot be undone.
+              <span style={{ fontVariantNumeric: "tabular-nums" }}>{confirmShelf.books ?? 0}</span>{" "}
+              books on it are deleted with the shelf, and that cannot be undone.
             </p>
             <span className="flex items-center gap-3">
               <Button
@@ -430,7 +469,7 @@ export default function Screen() {
             items={items}
             layout="rows"
             searchable
-            state={shelves.length === 0 ? "empty" : listState}
+            state={listDataState}
             emptyText="No shelves yet. Name your first one above, say To Read or Finished in 2026, and it appears here."
             actions={[
               { key: "rename", label: "Rename" },

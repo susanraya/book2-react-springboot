@@ -10,6 +10,7 @@ import Screen from "./Shelves";
 
 vi.mock("@/api/client", () => ({
   api: {
+    GET: vi.fn(),
     POST: vi.fn(),
   },
 }));
@@ -25,15 +26,100 @@ function renderScreen() {
 describe("Shelves", () => {
   afterEach(() => {
     clearSessionToken();
+    vi.mocked(api.GET).mockReset();
     vi.mocked(api.POST).mockReset();
+  });
+
+  it("[AC-034] fetches the saved shelves from the server on entry and shows them", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [
+        { id: "shf_1", name: "To Read" },
+        { id: "shf_2", name: "Finished in 2026" },
+      ],
+      error: undefined,
+    });
+
+    renderScreen();
+
+    expect(api.GET).toHaveBeenCalledWith("/shelves");
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+      expect(screen.getByText("Finished in 2026")).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-035] fetches fresh shelves again on every entry, not stale client state", async () => {
+    vi.mocked(api.GET).mockResolvedValueOnce({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+
+    const { unmount } = renderScreen();
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+    unmount();
+
+    vi.mocked(api.GET).mockResolvedValueOnce({
+      data: [{ id: "shf_9", name: "Restarted collection" }],
+      error: undefined,
+    });
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Restarted collection")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("To Read")).not.toBeInTheDocument();
+    expect(api.GET).toHaveBeenCalledTimes(2);
+  });
+
+  it("[AC-034] shows the empty message when the account has no saved shelves", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "No shelves yet. Name your first one above, say To Read or Finished in 2026, and it appears here.",
+        ),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-034] shows a way to retry when the shelves cannot be loaded from the server", async () => {
+    vi.mocked(api.GET).mockRejectedValue(new Error("network error"));
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    });
+
+    vi.mocked(api.GET).mockResolvedValueOnce({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
   });
 
   it("[AC-006] signs out: calls the sign-out endpoint and clears the local session", async () => {
     setSessionToken(crypto.randomUUID());
+    vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
     vi.mocked(api.POST).mockResolvedValue({ data: {}, error: undefined });
 
     const user = userEvent.setup();
     renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/No shelves yet/)).toBeInTheDocument();
+    });
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
@@ -45,10 +131,15 @@ describe("Shelves", () => {
 
   it("[AC-006] signs out even when the sign-out call fails", async () => {
     setSessionToken(crypto.randomUUID());
+    vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
     vi.mocked(api.POST).mockRejectedValue(new Error("network error"));
 
     const user = userEvent.setup();
     renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/No shelves yet/)).toBeInTheDocument();
+    });
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 

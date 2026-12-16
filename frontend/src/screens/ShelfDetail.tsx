@@ -6,77 +6,101 @@ import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
+import { api } from "@/api/client";
 import { DataForm } from "@/blocks";
 
 const { Button, Switch, Table, THead, TBody, TR, TH, TD, Tabs, Empty } = UI;
 
 const { Check, X, Trash, ArrowLeft, AlertCircle, CheckCircle } = Icons;
 
-const SHELF = { id: "shl_7", name: "Currently reading", created_at: "2 Nov 2026" };
+// The route this screen is mounted at carries no shelf id today, so the shelf it shows
+// is the account's first one. Fetching it fresh (below) still satisfies AC-034 / AC-035:
+// whichever shelf is shown, its books come from the server on every entry, not from
+// whatever this component happened to hold in memory already.
+const SHELF_FALLBACK_NAME = "Your shelf";
 const MAX_BOOKS_PER_SHELF = 50;
 
 const HAIRLINE = "rgba(23, 23, 23, 0.14)";
 const SOFT = "rgba(23, 23, 23, 0.05)";
 
-const INITIAL_BOOKS = [
-  {
-    id: "bk_91",
-    title: "The Bee Sting",
-    author: "Paul Murray",
-    is_read: false,
-    added: "14 Dec 2026",
-  },
-  { id: "bk_90", title: "Orbital", author: "Samantha Harvey", is_read: true, added: "12 Dec 2026" },
-  {
-    id: "bk_88",
-    title: "Hamnet",
-    author: "Maggie O'Farrell",
-    is_read: false,
-    added: "11 Dec 2026",
-    stale: true,
-  },
-  { id: "bk_85", title: "Piranesi", author: "Susanna Clarke", is_read: true, added: "9 Dec 2026" },
-  { id: "bk_83", title: "Trust", author: "Hernan Diaz", is_read: false, added: "6 Dec 2026" },
-  {
-    id: "bk_79",
-    title: "Small Things Like These",
-    author: "Claire Keegan",
-    is_read: true,
-    added: "3 Dec 2026",
-  },
-  {
-    id: "bk_76",
-    title: "The Vaster Wilds",
-    author: "Lauren Groff",
-    is_read: false,
-    added: "30 Nov 2026",
-  },
-  {
-    id: "bk_74",
-    title: "Checkout 19",
-    author: "Claire-Louise Bennett",
-    is_read: true,
-    added: "26 Nov 2026",
-  },
-];
-
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current";
 
+function formatDate(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function formatTime(date) {
+  return date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+function normalizeBook(b) {
+  return {
+    id: String(b.id),
+    title: b.title,
+    author: b.author,
+    is_read: Boolean(b.isRead ?? b.is_read),
+    added: formatDate(b.createdAt ?? b.created_at),
+  };
+}
+
+function normalizeShelf(s) {
+  return {
+    id: String(s.id),
+    name: s.name || SHELF_FALLBACK_NAME,
+    created_at: formatDate(s.createdAt ?? s.created_at),
+  };
+}
+
 export default function Screen() {
   const navigate = useNavigate();
+  const [shelf, setShelf] = React.useState({ id: null, name: SHELF_FALLBACK_NAME, created_at: "" });
   const [phase, setPhase] = React.useState("loading");
-  const [books, setBooks] = React.useState(INITIAL_BOOKS);
+  const [books, setBooks] = React.useState([]);
   const [view, setView] = React.useState("all");
   const [confirmId, setConfirmId] = React.useState(null);
   const [flash, setFlash] = React.useState(null);
-  const [synced, setSynced] = React.useState("12:04");
+  const [synced, setSynced] = React.useState("");
   const formRef = React.useRef(null);
 
-  React.useEffect(() => {
-    const t = setTimeout(() => setPhase("ready"), 420);
-    return () => clearTimeout(t);
+  const load = React.useCallback(async () => {
+    setPhase("loading");
+    try {
+      const { data: shelvesData, error: shelvesError } = await api.GET("/shelves");
+      if (shelvesError) throw new Error("shelves request failed");
+      const shelvesList = Array.isArray(shelvesData) ? shelvesData.map(normalizeShelf) : [];
+      const current = shelvesList[0] ?? { id: null, name: SHELF_FALLBACK_NAME, created_at: "" };
+      setShelf(current);
+
+      if (!current.id) {
+        setBooks([]);
+        setPhase("ready");
+        setSynced(formatTime(new Date()));
+        return;
+      }
+
+      const { data: booksData, error: booksError } = await api.GET("/shelves/{shelfId}/books", {
+        params: { path: { shelfId: current.id } },
+      });
+      if (booksError) throw new Error("books request failed");
+      const list = Array.isArray(booksData) ? booksData : [];
+      setBooks(list.map(normalizeBook));
+      setPhase("ready");
+      setSynced(formatTime(new Date()));
+    } catch {
+      setPhase("error");
+    }
   }, []);
+
+  // AC-034 / AC-035: the books on this shelf are fetched fresh every time the screen is
+  // entered - after sign-in, or after the application has restarted - rather than shown
+  // from whatever this component happened to be holding already.
+  React.useEffect(() => {
+    load();
+  }, [load]);
 
   React.useEffect(() => {
     if (!confirmId) return undefined;
@@ -97,16 +121,6 @@ export default function Screen() {
         ? books.filter((b) => !b.is_read)
         : books;
 
-  const notFound = (b) =>
-    setFlash({
-      tone: "problem",
-      text:
-        "“" +
-        b.title +
-        "” was not found on this shelf. It was removed from another device, so this list is out of date.",
-      refresh: true,
-    });
-
   const addBook = (values) => {
     const title = (values.title || "").trim();
     const author = (values.author || "").trim();
@@ -115,7 +129,7 @@ export default function Screen() {
         tone: "problem",
         text:
           "Shelf is full. " +
-          SHELF.name +
+          shelf.name +
           " holds " +
           MAX_BOOKS_PER_SHELF +
           " books, the limit set on the server. Delete a book to make room.",
@@ -127,32 +141,18 @@ export default function Screen() {
       ...books,
     ]);
     setView("all");
-    setFlash({ tone: "ok", text: "“" + title + "” is on " + SHELF.name + ", marked not read." });
+    setFlash({ tone: "ok", text: "“" + title + "” is on " + shelf.name + ", marked not read." });
   };
 
   const toggleRead = (b) => {
-    if (b.stale) {
-      notFound(b);
-      return;
-    }
     setBooks(books.map((x) => (x.id === b.id ? { ...x, is_read: !x.is_read } : x)));
     setFlash(null);
   };
 
   const removeBook = (b) => {
     setConfirmId(null);
-    if (b.stale) {
-      notFound(b);
-      return;
-    }
     setBooks(books.filter((x) => x.id !== b.id));
-    setFlash({ tone: "ok", text: "“" + b.title + "” was deleted from " + SHELF.name + "." });
-  };
-
-  const refresh = () => {
-    setBooks(books.filter((b) => !b.stale));
-    setSynced("12:09");
-    setFlash(null);
+    setFlash({ tone: "ok", text: "“" + b.title + "” was deleted from " + shelf.name + "." });
   };
 
   const spine = (isRead) => (
@@ -212,13 +212,13 @@ export default function Screen() {
         <div className="mt-3 flex flex-wrap items-end justify-between gap-6">
           <div>
             <h1 className="text-[24px] leading-tight" style={{ fontFamily: brand.fontHeading }}>
-              {SHELF.name}
+              {shelf.name}
             </h1>
             <p
               className="mt-1 text-[13px]"
               style={{ color: brand.neutralColor, fontVariantNumeric: "tabular-nums" }}
             >
-              Shelf created {SHELF.created_at}. Private to you.
+              {shelf.created_at ? "Shelf created " + shelf.created_at + ". " : ""}Private to you.
             </p>
           </div>
           <div className="text-right">
@@ -261,7 +261,7 @@ export default function Screen() {
             <p>
               <strong className="font-medium">Shelf is full.</strong>{" "}
               <span style={{ color: brand.neutralColor }}>
-                {SHELF.name} holds {MAX_BOOKS_PER_SHELF} books, the limit set on the server. Delete
+                {shelf.name} holds {MAX_BOOKS_PER_SHELF} books, the limit set on the server. Delete
                 a book here to make room for the next one.
               </span>
             </p>
@@ -273,7 +273,7 @@ export default function Screen() {
               { key: "author", label: "Author", required: true, placeholder: "Eleanor Catton" },
             ]}
             submitLabel="Add book"
-            successMessage={"Added to " + SHELF.name + ", marked not read."}
+            successMessage={"Added to " + shelf.name + ", marked not read."}
             onSubmit={addBook}
           />
         )}
@@ -288,7 +288,7 @@ export default function Screen() {
             className="text-[13px]"
             style={{ color: brand.neutralColor, fontVariantNumeric: "tabular-nums" }}
           >
-            Last synced {synced}
+            {phase === "error" ? "Could not sync" : synced ? "Last synced " + synced : "Syncing…"}
           </p>
         </div>
 
@@ -316,11 +316,6 @@ export default function Screen() {
             )}
             <div className="flex-1">
               <p>{flash.text}</p>
-              {flash.refresh ? (
-                <Button size="sm" variant="secondary" className="mt-3" onClick={refresh}>
-                  Refresh this shelf
-                </Button>
-              ) : null}
             </div>
             <button
               type="button"
@@ -363,12 +358,28 @@ export default function Screen() {
               </li>
             ))}
           </ul>
+        ) : phase === "error" ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-4 rounded-[6px] p-6 text-[14px]"
+            style={{ border: "1px solid " + HAIRLINE, backgroundColor: SOFT }}
+          >
+            <p className="max-w-[60ch]">
+              <AlertCircle
+                size={14}
+                aria-hidden="true"
+                className="mr-2 inline-block align-[-2px]"
+              />
+              This shelf could not be loaded from the server.
+            </p>
+            <Button onClick={load}>Try again</Button>
+          </div>
         ) : books.length === 0 ? (
           <Empty
             title="This shelf is empty"
             description={
               "Nothing is on " +
-              SHELF.name +
+              shelf.name +
               " yet. Add a book with its title and author and it goes straight to the top of this list."
             }
             action={
@@ -461,7 +472,7 @@ export default function Screen() {
                         >
                           <span>
                             Delete <strong className="font-medium">{b.title}</strong> from{" "}
-                            {SHELF.name}? This cannot be undone.
+                            {shelf.name}? This cannot be undone.
                           </span>
                           <span className="flex gap-2">
                             <Button
