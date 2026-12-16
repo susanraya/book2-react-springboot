@@ -3,6 +3,14 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## c2f68bb62c74 — 2026-12-16
+
+**Commit:** `c2f68bb`
+
+**Delivered:**
+- US-014: Book title and author are fixed after adding
+- US-015: Access only my own shelves and books
+
 ## 73d2fd45aca5 — 2026-12-16
 
 **Commit:** `73d2fd4`
