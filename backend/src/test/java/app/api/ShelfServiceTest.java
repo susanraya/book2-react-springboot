@@ -198,6 +198,31 @@ class ShelfServiceTest {
     assertThat(response.get(0).name()).isEqualTo("Biographies");
   }
 
+  @Test
+  void testAc020ListsOnlyTheOwnersOwnShelves() {
+    Shelve toRead = buildShelf(500L);
+    toRead.setName("To Read");
+    Shelve favorites = buildShelf(501L);
+    favorites.setName("Favorites");
+    when(shelveRepository.findByUserOrderByCreatedAtDesc(owner))
+        .thenReturn(List.of(toRead, favorites));
+
+    List<ShelfResponse> response = shelfService.listShelves(owner);
+
+    assertThat(response).hasSize(2);
+    assertThat(response).extracting(ShelfResponse::name).containsExactly("To Read", "Favorites");
+    verify(shelveRepository).findByUserOrderByCreatedAtDesc(owner);
+  }
+
+  @Test
+  void testAc021ReturnsAnEmptyListWhenTheUserOwnsNoShelves() {
+    when(shelveRepository.findByUserOrderByCreatedAtDesc(owner)).thenReturn(List.of());
+
+    List<ShelfResponse> response = shelfService.listShelves(owner);
+
+    assertThat(response).isEmpty();
+  }
+
   private Shelve buildShelf(Long id) {
     Shelve shelf = new Shelve();
     shelf.setId(id);

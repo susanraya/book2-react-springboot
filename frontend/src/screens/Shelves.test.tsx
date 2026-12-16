@@ -78,6 +78,41 @@ describe("Shelves", () => {
     expect(api.GET).toHaveBeenCalledTimes(2);
   });
 
+  it("[AC-020] shows only the shelves the server returns for the signed-in user", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [
+        { id: "shf_1", name: "To Read" },
+        { id: "shf_2", name: "Finished in 2026" },
+      ],
+      error: undefined,
+    });
+
+    renderScreen();
+
+    expect(api.GET).toHaveBeenCalledWith("/shelves");
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+      expect(screen.getByText("Finished in 2026")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/2 shelves, 0 books, 0 read\./)).toBeInTheDocument();
+  });
+
+  it("[AC-021] shows an empty state and the option to create a shelf when there are no shelves", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "No shelves yet. Name your first one above, say To Read or Finished in 2026, and it appears here.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText("Shelf name")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create shelf" })).toBeInTheDocument();
+  });
+
   it("[AC-034] shows the empty message when the account has no saved shelves", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
 
