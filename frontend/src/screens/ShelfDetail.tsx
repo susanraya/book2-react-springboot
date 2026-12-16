@@ -38,13 +38,27 @@ function formatTime(date) {
 }
 
 function normalizeBook(b) {
+  const rawCreatedAt = b.createdAt ?? b.created_at ?? null;
   return {
     id: String(b.id),
     title: b.title,
     author: b.author,
     is_read: Boolean(b.isRead ?? b.is_read),
-    added: formatDate(b.createdAt ?? b.created_at),
+    added: formatDate(rawCreatedAt),
+    _createdAt: rawCreatedAt,
   };
+}
+
+// AC-025: this shelf's books are shown newest-first. The server is asked to list them
+// that way already, but the screen sorts by the book's created date itself so the
+// order is correct on screen even if the list it receives is not.
+function sortNewestFirst(books) {
+  return [...books].sort((a, b) => {
+    const ta = a._createdAt ? new Date(a._createdAt).getTime() : NaN;
+    const tb = b._createdAt ? new Date(b._createdAt).getTime() : NaN;
+    if (Number.isNaN(ta) || Number.isNaN(tb)) return 0;
+    return tb - ta;
+  });
 }
 
 function normalizeShelf(s) {
@@ -87,7 +101,7 @@ export default function Screen() {
       });
       if (booksError) throw new Error("books request failed");
       const list = Array.isArray(booksData) ? booksData : [];
-      setBooks(list.map(normalizeBook));
+      setBooks(sortNewestFirst(list.map(normalizeBook)));
       setPhase("ready");
       setSynced(formatTime(new Date()));
     } catch {
@@ -121,27 +135,44 @@ export default function Screen() {
         ? books.filter((b) => !b.is_read)
         : books;
 
-  const addBook = (values) => {
+  // AC-022 / AC-023 / AC-024: the server is the source of truth for whether a book can be
+  // added - whether both fields were sent, and whether the shelf still has room - so the
+  // book is only shown on the shelf once the server has accepted it.
+  const addBook = async (values) => {
     const title = (values.title || "").trim();
     const author = (values.author || "").trim();
-    if (full) {
-      setFlash({
-        tone: "problem",
-        text:
-          "Shelf is full. " +
-          shelf.name +
-          " holds " +
-          MAX_BOOKS_PER_SHELF +
-          " books, the limit set on the server. Delete a book to make room.",
-      });
+    if (!title || !author) {
+      setFlash({ tone: "problem", text: "Title and author are both required." });
       return;
     }
-    setBooks([
-      { id: "bk_" + Date.now(), title, author, is_read: false, added: "Just now", fresh: true },
-      ...books,
-    ]);
-    setView("all");
-    setFlash({ tone: "ok", text: "“" + title + "” is on " + shelf.name + ", marked not read." });
+    try {
+      const { data, error } = await api.POST("/shelves/{shelfId}/books", {
+        params: { path: { shelfId: shelf.id } },
+        body: { title, author },
+      });
+      if (error) {
+        setFlash({
+          tone: "problem",
+          text:
+            error.code === "SHELF_FULL"
+              ? "Shelf is full. " +
+                shelf.name +
+                " holds " +
+                MAX_BOOKS_PER_SHELF +
+                " books, the limit set on the server. Delete a book to make room."
+              : error.code === "BOOK_FIELDS_REQUIRED"
+                ? "Title and author are both required."
+                : error.message || "The book could not be added. Try again.",
+        });
+        return;
+      }
+      const added = normalizeBook(data ?? { id: "bk_" + Date.now(), title, author, isRead: false });
+      setBooks([{ ...added, fresh: true }, ...books]);
+      setView("all");
+      setFlash({ tone: "ok", text: "“" + title + "” is on " + shelf.name + ", marked not read." });
+    } catch {
+      setFlash({ tone: "problem", text: "The book could not be added. Try again." });
+    }
   };
 
   const toggleRead = (b) => {
@@ -149,10 +180,23 @@ export default function Screen() {
     setFlash(null);
   };
 
-  const removeBook = (b) => {
-    setConfirmId(null);
-    setBooks(books.filter((x) => x.id !== b.id));
-    setFlash({ tone: "ok", text: "“" + b.title + "” was deleted from " + shelf.name + "." });
+  // AC-029: the book is removed on the server before it disappears from the shelf, so it
+  // is permanently gone and never shown on the shelf again.
+  const removeBook = async (b) => {
+    try {
+      const { error } = await api.DELETE("/books/{bookId}", {
+        params: { path: { bookId: b.id } },
+      });
+      if (error) {
+        setFlash({ tone: "problem", text: "The book could not be deleted. Try again." });
+        return;
+      }
+      setConfirmId(null);
+      setBooks((prev) => prev.filter((x) => x.id !== b.id));
+      setFlash({ tone: "ok", text: "“" + b.title + "” was deleted from " + shelf.name + "." });
+    } catch {
+      setFlash({ tone: "problem", text: "The book could not be deleted. Try again." });
+    }
   };
 
   const spine = (isRead) => (
