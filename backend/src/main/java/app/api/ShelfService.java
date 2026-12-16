@@ -112,9 +112,36 @@ public class ShelfService {
     shelveRepository.delete(shelf);
   }
 
+  /**
+   * Set an owned book's read status to the given value, or toggle it when none is given
+   * (AC-039-adjacent PATCH /books/{bookId}: title and author stay immutable).
+   */
+  @Transactional
+  public BookResponse updateBookReadStatus(User owner, Long bookId, BookUpdateRequest request) {
+    Book book = ownedBook(owner, bookId);
+    boolean newReadStatus =
+        request.read() != null ? request.read() : !Boolean.TRUE.equals(book.getIsRead());
+    book.setIsRead(newReadStatus);
+    book = bookRepository.save(book);
+    return toResponse(book);
+  }
+
+  /** Delete an owned book. */
+  @Transactional
+  public void deleteBook(User owner, Long bookId) {
+    Book book = ownedBook(owner, bookId);
+    bookRepository.delete(book);
+  }
+
   private Shelve ownedShelf(User owner, Long shelfId) {
     return shelveRepository
         .findByIdAndUser(shelfId, owner)
+        .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+  }
+
+  private Book ownedBook(User owner, Long bookId) {
+    return bookRepository
+        .findByIdAndUser(bookId, owner)
         .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
   }
 

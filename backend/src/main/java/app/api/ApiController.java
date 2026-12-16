@@ -1,6 +1,5 @@
 package app.api;
 
-import app.Stubs;
 import app.auth.AuthService;
 import app.auth.dto.SignInRequest;
 import app.auth.dto.SignInResponse;
@@ -57,6 +56,14 @@ public class ApiController {
   private Long parseShelfId(String shelfId) {
     try {
       return Long.valueOf(shelfId);
+    } catch (NumberFormatException e) {
+      throw new ApiException(ErrorCode.NOT_FOUND);
+    }
+  }
+
+  private Long parseBookId(String bookId) {
+    try {
+      return Long.valueOf(bookId);
     } catch (NumberFormatException e) {
       throw new ApiException(ErrorCode.NOT_FOUND);
     }
@@ -216,15 +223,28 @@ public class ApiController {
   @Operation(
       operationId = "patch_books_by_bookid",
       summary = "Toggle an owned book's read status (title and author are immutable).")
+  @ApiResponse(
+      responseCode = "404",
+      description = "The book does not exist or is not owned by the signed-in user.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
   @PatchMapping("/books/{bookId}")
-  public Map<String, String> patchBooksByBookid(@PathVariable("bookId") String bookId) {
-    return Stubs.notImplemented("PATCH /books/{bookId}");
+  public BookResponse patchBooksByBookid(
+      HttpServletRequest request,
+      @PathVariable("bookId") String bookId,
+      @Valid @RequestBody BookUpdateRequest body) {
+    return shelfService.updateBookReadStatus(currentUser(request), parseBookId(bookId), body);
   }
 
   /** Delete an owned book. */
   @Operation(operationId = "delete_books_by_bookid", summary = "Delete an owned book.")
+  @ApiResponse(
+      responseCode = "404",
+      description = "The book does not exist or is not owned by the signed-in user.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
   @DeleteMapping("/books/{bookId}")
-  public Map<String, String> deleteBooksByBookid(@PathVariable("bookId") String bookId) {
-    return Stubs.notImplemented("DELETE /books/{bookId}");
+  public Map<String, String> deleteBooksByBookid(
+      HttpServletRequest request, @PathVariable("bookId") String bookId) {
+    shelfService.deleteBook(currentUser(request), parseBookId(bookId));
+    return Map.of("status", "deleted");
   }
 }
