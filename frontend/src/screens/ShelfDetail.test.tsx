@@ -10,6 +10,7 @@ import Screen from "./ShelfDetail";
 vi.mock("@/api/client", () => ({
   api: {
     GET: vi.fn(),
+    POST: vi.fn(),
   },
 }));
 
@@ -36,6 +37,7 @@ function mockShelfAndBooks(shelves, books) {
 describe("ShelfDetail", () => {
   afterEach(() => {
     vi.mocked(api.GET).mockReset();
+    vi.mocked(api.POST).mockReset();
   });
 
   it("[AC-034] fetches the saved shelf and its books from the server on entry", async () => {
@@ -182,5 +184,125 @@ describe("ShelfDetail", () => {
     expect(
       screen.queryByRole("button", { name: /forgot password|reset password/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it("[AC-022] adds a book with a title and an author, marked unread by default", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [{ id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true }],
+    );
+    vi.mocked(api.POST).mockResolvedValue({
+      data: { id: "bk_2", title: "Piranesi", author: "Susanna Clarke", isRead: false },
+      error: undefined,
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText("Title *"), "Piranesi");
+    await user.type(screen.getByLabelText("Author *"), "Susanna Clarke");
+    await user.click(screen.getByRole("button", { name: "Add book" }));
+
+    expect(api.POST).toHaveBeenCalledWith("/shelves/{shelfId}/books", {
+      params: { path: { shelfId: "shl_7" } },
+      body: { title: "Piranesi", author: "Susanna Clarke" },
+    });
+    await waitFor(() => {
+      expect(screen.getByText("Piranesi")).toBeInTheDocument();
+      expect(screen.getByText("Not read")).toBeInTheDocument();
+    });
+  });
+
+  it("[AC-023] tells the user title and author are both required when either is left blank", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [{ id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true }],
+    );
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText("Author *"), "Susanna Clarke");
+    await user.click(screen.getByRole("button", { name: "Add book" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Enter title.")).toBeInTheDocument();
+    });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("[AC-023] does not add the book when submitted with both fields blank", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [{ id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true }],
+    );
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Add book" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Enter title.")).toBeInTheDocument();
+      expect(screen.getByText("Enter author.")).toBeInTheDocument();
+    });
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("[AC-024] tells the user the shelf is full and does not add the book", async () => {
+    const fullBooks = Array.from({ length: 50 }).map((_, i) => ({
+      id: "bk_" + i,
+      title: "Book " + i,
+      author: "Author " + i,
+      isRead: false,
+    }));
+    mockShelfAndBooks([{ id: "shl_7", name: "Currently reading" }], fullBooks);
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Shelf is full.")).toBeInTheDocument();
+    });
+    expect(screen.queryByRole("button", { name: "Add book" })).not.toBeInTheDocument();
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+
+  it("[AC-024] shows the shelf-full message from the server when adding to a shelf that filled up elsewhere", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [{ id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true }],
+    );
+    vi.mocked(api.POST).mockResolvedValue({
+      data: undefined,
+      error: { code: "SHELF_FULL", message: "This shelf is full." },
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+
+    await user.type(screen.getByLabelText("Title *"), "Piranesi");
+    await user.type(screen.getByLabelText("Author *"), "Susanna Clarke");
+    await user.click(screen.getByRole("button", { name: "Add book" }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Shelf is full\./)).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Piranesi")).not.toBeInTheDocument();
   });
 });

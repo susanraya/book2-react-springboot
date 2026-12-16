@@ -121,27 +121,44 @@ export default function Screen() {
         ? books.filter((b) => !b.is_read)
         : books;
 
-  const addBook = (values) => {
+  // AC-022 / AC-023 / AC-024: the server is the source of truth for whether a book can be
+  // added - whether both fields were sent, and whether the shelf still has room - so the
+  // book is only shown on the shelf once the server has accepted it.
+  const addBook = async (values) => {
     const title = (values.title || "").trim();
     const author = (values.author || "").trim();
-    if (full) {
-      setFlash({
-        tone: "problem",
-        text:
-          "Shelf is full. " +
-          shelf.name +
-          " holds " +
-          MAX_BOOKS_PER_SHELF +
-          " books, the limit set on the server. Delete a book to make room.",
-      });
+    if (!title || !author) {
+      setFlash({ tone: "problem", text: "Title and author are both required." });
       return;
     }
-    setBooks([
-      { id: "bk_" + Date.now(), title, author, is_read: false, added: "Just now", fresh: true },
-      ...books,
-    ]);
-    setView("all");
-    setFlash({ tone: "ok", text: "“" + title + "” is on " + shelf.name + ", marked not read." });
+    try {
+      const { data, error } = await api.POST("/shelves/{shelfId}/books", {
+        params: { path: { shelfId: shelf.id } },
+        body: { title, author },
+      });
+      if (error) {
+        setFlash({
+          tone: "problem",
+          text:
+            error.code === "SHELF_FULL"
+              ? "Shelf is full. " +
+                shelf.name +
+                " holds " +
+                MAX_BOOKS_PER_SHELF +
+                " books, the limit set on the server. Delete a book to make room."
+              : error.code === "BOOK_FIELDS_REQUIRED"
+                ? "Title and author are both required."
+                : error.message || "The book could not be added. Try again.",
+        });
+        return;
+      }
+      const added = normalizeBook(data ?? { id: "bk_" + Date.now(), title, author, isRead: false });
+      setBooks([{ ...added, fresh: true }, ...books]);
+      setView("all");
+      setFlash({ tone: "ok", text: "“" + title + "” is on " + shelf.name + ", marked not read." });
+    } catch {
+      setFlash({ tone: "problem", text: "The book could not be added. Try again." });
+    }
   };
 
   const toggleRead = (b) => {

@@ -35,6 +35,9 @@ public class GlobalExceptionHandler {
       }
       return ErrorCode.SHELF_NAME_REQUIRED;
     }
+    if (ex.getBindingResult().getTarget() instanceof BookRequest) {
+      return ErrorCode.BOOK_FIELDS_REQUIRED;
+    }
     return ErrorCode.VALIDATION_REQUIRED_FIELDS;
   }
 }

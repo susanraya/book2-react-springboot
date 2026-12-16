@@ -9,6 +9,7 @@ public enum ErrorCode {
   INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password."),
   SESSION_INVALID(HttpStatus.UNAUTHORIZED, "You must be signed in."),
   NOT_FOUND(HttpStatus.NOT_FOUND, "Not found."),
+  BOOK_FIELDS_REQUIRED(HttpStatus.BAD_REQUEST, "Title and author are both required."),
   SHELF_FULL(HttpStatus.CONFLICT, "This shelf is full."),
   SHELF_NAME_TAKEN(HttpStatus.CONFLICT, "name is taken"),
   SHELF_NAME_REQUIRED(HttpStatus.BAD_REQUEST, "a name is required"),
