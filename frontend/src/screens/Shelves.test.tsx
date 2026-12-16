@@ -147,4 +147,43 @@ describe("Shelves", () => {
       expect(getSessionToken()).toBeNull();
     });
   });
+
+  it("[AC-038] never asks for payment, billing or subscription details", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [], error: undefined });
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText(/No shelves yet/)).toBeInTheDocument();
+    });
+
+    expect(
+      screen.queryByLabelText(/card number|billing address|subscription plan|cvv/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /pay|subscribe|upgrade|checkout/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("[AC-039] never offers email sending, uploads, password reset or account deletion", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    expect(document.querySelector('input[type="file"]')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /delete account|close account/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /send email|resend/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /forgot password|reset password/i }),
+    ).not.toBeInTheDocument();
+  });
 });

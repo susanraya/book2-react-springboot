@@ -140,4 +140,47 @@ describe("ShelfDetail", () => {
       true,
     );
   });
+
+  it("[AC-038] never asks for payment, billing or subscription details", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [{ id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true }],
+    );
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+
+    expect(
+      screen.queryByLabelText(/card number|billing address|subscription plan|cvv/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /pay|subscribe|upgrade|checkout/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("[AC-039] never offers email sending, cover-image upload, password reset or account deletion", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [{ id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true }],
+    );
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+
+    expect(document.querySelector('input[type="file"]')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/cover image|cover photo/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /delete account|close account/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /send email|resend/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /forgot password|reset password/i }),
+    ).not.toBeInTheDocument();
+  });
 });

@@ -120,4 +120,31 @@ describe("SignUp", () => {
     });
     expect(getSessionToken()).toBeNull();
   });
+
+  it("[AC-038] never asks for payment, billing or subscription details", async () => {
+    renderScreen();
+
+    expect(
+      screen.queryByLabelText(/card number|billing address|subscription plan|cvv/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /pay|subscribe|upgrade|checkout/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("[AC-039] never offers email sending, uploads, password reset or account deletion", async () => {
+    renderScreen();
+
+    expect(document.querySelector('input[type="file"]')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /forgot password|reset password/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /forgot password|reset password/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /delete account|close account/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /send email|resend/i })).not.toBeInTheDocument();
+  });
 });
