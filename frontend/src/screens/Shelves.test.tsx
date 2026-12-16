@@ -13,6 +13,7 @@ vi.mock("@/api/client", () => ({
     GET: vi.fn(),
     POST: vi.fn(),
     PATCH: vi.fn(),
+    DELETE: vi.fn(),
   },
 }));
 
@@ -30,6 +31,7 @@ describe("Shelves", () => {
     vi.mocked(api.GET).mockReset();
     vi.mocked(api.POST).mockReset();
     vi.mocked(api.PATCH).mockReset();
+    vi.mocked(api.DELETE).mockReset();
   });
 
   it("[AC-034] fetches the saved shelves from the server on entry and shows them", async () => {
@@ -352,6 +354,98 @@ describe("Shelves", () => {
       );
     });
     expect(api.PATCH).not.toHaveBeenCalled();
+  });
+
+  it("[AC-018] deletes a shelf and its books, and it no longer appears", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [
+        { id: "shf_1", name: "To Read", books: 3 },
+        { id: "shf_2", name: "Finished" },
+      ],
+      error: undefined,
+    });
+    vi.mocked(api.DELETE).mockResolvedValue({ data: {}, error: undefined });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Delete To Read" }));
+    await user.click(screen.getByRole("button", { name: "Delete shelf and books" }));
+
+    expect(api.DELETE).toHaveBeenCalledWith("/shelves/{shelfId}", {
+      params: { path: { shelfId: "shf_1" } },
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("To Read")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("Finished")).toBeInTheDocument();
+  });
+
+  it("[AC-019] the deleted shelf no longer appears after viewing the shelf list again", async () => {
+    vi.mocked(api.GET).mockResolvedValueOnce({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+    vi.mocked(api.DELETE).mockResolvedValue({ data: {}, error: undefined });
+
+    const user = userEvent.setup();
+    const { unmount } = renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Delete To Read" }));
+    await user.click(screen.getByRole("button", { name: "Delete shelf and books" }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("To Read")).not.toBeInTheDocument();
+    });
+    unmount();
+
+    vi.mocked(api.GET).mockResolvedValueOnce({ data: [], error: undefined });
+    renderScreen();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          "No shelves yet. Name your first one above, say To Read or Finished in 2026, and it appears here.",
+        ),
+      ).toBeInTheDocument();
+    });
+    expect(screen.queryByText("To Read")).not.toBeInTheDocument();
+  });
+
+  it("[AC-018] keeps the shelf and shows a message when deletion fails on the server", async () => {
+    vi.mocked(api.GET).mockResolvedValue({
+      data: [{ id: "shf_1", name: "To Read" }],
+      error: undefined,
+    });
+    vi.mocked(api.DELETE).mockResolvedValue({
+      data: undefined,
+      error: { code: "NOT_FOUND", message: "not found" },
+    });
+
+    const user = userEvent.setup();
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("To Read")).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Delete To Read" }));
+    await user.click(screen.getByRole("button", { name: "Delete shelf and books" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "The shelf could not be deleted. Try again.",
+      );
+    });
+    expect(screen.getByText("To Read")).toBeInTheDocument();
   });
 
   it("[AC-038] never asks for payment, billing or subscription details", async () => {

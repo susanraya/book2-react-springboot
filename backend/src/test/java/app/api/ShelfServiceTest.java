@@ -12,6 +12,7 @@ import app.model.BookRepository;
 import app.model.Shelve;
 import app.model.ShelveRepository;
 import app.model.User;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -139,5 +140,69 @@ class ShelfServiceTest {
     ShelfResponse response = shelfService.createShelf(owner, new ShelfRequest("To Read"));
 
     assertThat(response.name()).isEqualTo("To Read");
+  }
+
+  @Test
+  void testAc018DeletesAnOwnedShelfAndItsBooks() {
+    Shelve shelf = new Shelve();
+    shelf.setId(200L);
+    shelf.setUser(owner);
+    shelf.setName("Mystery Picks");
+    when(shelveRepository.findByIdAndUser(200L, owner)).thenReturn(java.util.Optional.of(shelf));
+
+    shelfService.deleteShelf(owner, 200L);
+
+    verify(bookRepository).deleteByShelf(shelf);
+    verify(shelveRepository).delete(shelf);
+  }
+
+  @Test
+  void testAc018RejectsDeletingAShelfNotOwnedByTheCaller() {
+    when(shelveRepository.findByIdAndUser(999L, owner)).thenReturn(java.util.Optional.empty());
+
+    assertThatThrownBy(() -> shelfService.deleteShelf(owner, 999L))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
+
+    verify(bookRepository, never()).deleteByShelf(any());
+    verify(shelveRepository, never()).delete(any());
+  }
+
+  @Test
+  void testAc018DeletingAnAlreadyDeletedShelfReturnsNotFound() {
+    when(shelveRepository.findByIdAndUser(300L, owner))
+        .thenReturn(java.util.Optional.of(buildShelf(300L)))
+        .thenReturn(java.util.Optional.empty());
+
+    shelfService.deleteShelf(owner, 300L);
+
+    assertThatThrownBy(() -> shelfService.deleteShelf(owner, 300L))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
+
+    verify(bookRepository).deleteByShelf(any(Shelve.class));
+    verify(shelveRepository).delete(any(Shelve.class));
+  }
+
+  @Test
+  void testAc019ListedShelvesExcludeADeletedShelf() {
+    Shelve remaining = buildShelf(400L);
+    remaining.setName("Biographies");
+    when(shelveRepository.findByUserOrderByCreatedAtDesc(owner)).thenReturn(List.of(remaining));
+
+    List<ShelfResponse> response = shelfService.listShelves(owner);
+
+    assertThat(response).hasSize(1);
+    assertThat(response.get(0).name()).isEqualTo("Biographies");
+  }
+
+  private Shelve buildShelf(Long id) {
+    Shelve shelf = new Shelve();
+    shelf.setId(id);
+    shelf.setUser(owner);
+    shelf.setName("Puzzle Books");
+    return shelf;
   }
 }

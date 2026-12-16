@@ -64,6 +64,8 @@ export default function Screen() {
   const [createdName, setCreatedName] = React.useState("");
   const [renaming, setRenaming] = React.useState(null);
   const [confirmId, setConfirmId] = React.useState(null);
+  const [deleting, setDeleting] = React.useState(false);
+  const [deleteError, setDeleteError] = React.useState("");
   const [listState, setListState] = React.useState("loading");
   const [synced, setSynced] = React.useState("");
   const [creating, setCreating] = React.useState(false);
@@ -178,10 +180,28 @@ export default function Screen() {
     }
   };
 
-  const deleteShelf = (id) => {
-    setShelves(shelves.filter((s) => s.id !== id));
-    setConfirmId(null);
-    setCreatedName("");
+  // AC-018 / AC-019: the shelf and its books are removed on the server before they
+  // disappear from the list, so the list the user sees next always matches what the
+  // account actually holds.
+  const deleteShelf = async (id) => {
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const { error } = await api.DELETE("/shelves/{shelfId}", {
+        params: { path: { shelfId: id } },
+      });
+      if (error) {
+        setDeleteError("The shelf could not be deleted. Try again.");
+        return;
+      }
+      setShelves((prev) => prev.filter((s) => s.id !== id));
+      setConfirmId(null);
+      setCreatedName("");
+    } catch {
+      setDeleteError("The shelf could not be deleted. Try again.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const items = shelves.map((s) => {
@@ -497,6 +517,7 @@ export default function Screen() {
               </Button>
               <Button
                 autoFocus
+                disabled={deleting}
                 className="min-h-[44px] text-[14px]"
                 style={{
                   backgroundColor: fg,
@@ -506,9 +527,15 @@ export default function Screen() {
                 onClick={() => deleteShelf(confirmShelf.id)}
               >
                 <Trash size={14} aria-hidden="true" className="mr-2 inline-block align-[-2px]" />
-                Delete shelf and books
+                {deleting ? "Deleting…" : "Delete shelf and books"}
               </Button>
             </span>
+            {deleteError ? (
+              <p role="alert" className="w-full text-[13px] font-medium" style={{ color: fg }}>
+                <X size={13} aria-hidden="true" className="mr-1 inline-block align-[-2px]" />
+                {deleteError}
+              </p>
+            ) : null}
           </div>
         ) : null}
 
@@ -529,6 +556,7 @@ export default function Screen() {
                 setRenaming({ id: item.id, original: item.title, value: item.title, error: "" });
               } else {
                 setRenaming(null);
+                setDeleteError("");
                 setConfirmId(item.id);
               }
             }}
