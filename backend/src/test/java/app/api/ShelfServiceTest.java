@@ -8,10 +8,12 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import app.model.Book;
 import app.model.BookRepository;
 import app.model.Shelve;
 import app.model.ShelveRepository;
 import app.model.User;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -221,6 +223,63 @@ class ShelfServiceTest {
     List<ShelfResponse> response = shelfService.listShelves(owner);
 
     assertThat(response).isEmpty();
+  }
+
+  @Test
+  void testAc025ListsBooksOnAnOwnedShelfNewestFirstWithStatus() {
+    Shelve shelf = buildShelf(600L);
+    when(shelveRepository.findByIdAndUser(600L, owner)).thenReturn(java.util.Optional.of(shelf));
+
+    Book bookC = buildBook(3L, shelf, "Book C", "Author C", true);
+    Book bookB = buildBook(2L, shelf, "Book B", "Author B", false);
+    Book bookA = buildBook(1L, shelf, "Book A", "Author A", false);
+    when(bookRepository.findByShelfOrderByCreatedAtDesc(shelf))
+        .thenReturn(List.of(bookC, bookB, bookA));
+
+    List<BookResponse> response = shelfService.listBooks(owner, 600L);
+
+    assertThat(response)
+        .extracting(BookResponse::title)
+        .containsExactly("Book C", "Book B", "Book A");
+    assertThat(response)
+        .extracting(BookResponse::author)
+        .containsExactly("Author C", "Author B", "Author A");
+    assertThat(response).extracting(BookResponse::read).containsExactly(true, false, false);
+  }
+
+  @Test
+  void testAc025RejectsListingBooksOnAShelfNotOwnedByTheCaller() {
+    when(shelveRepository.findByIdAndUser(601L, owner)).thenReturn(java.util.Optional.empty());
+
+    assertThatThrownBy(() -> shelfService.listBooks(owner, 601L))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
+
+    verify(bookRepository, never()).findByShelfOrderByCreatedAtDesc(any());
+  }
+
+  @Test
+  void testAc026ReturnsAnEmptyListForAShelfWithNoBooks() {
+    Shelve shelf = buildShelf(602L);
+    when(shelveRepository.findByIdAndUser(602L, owner)).thenReturn(java.util.Optional.of(shelf));
+    when(bookRepository.findByShelfOrderByCreatedAtDesc(shelf)).thenReturn(List.of());
+
+    List<BookResponse> response = shelfService.listBooks(owner, 602L);
+
+    assertThat(response).isEmpty();
+  }
+
+  private Book buildBook(Long id, Shelve shelf, String title, String author, boolean read) {
+    Book book = new Book();
+    book.setId(id);
+    book.setShelf(shelf);
+    book.setUser(owner);
+    book.setTitle(title);
+    book.setAuthor(author);
+    book.setIsRead(read);
+    book.setCreatedAt(LocalDateTime.now());
+    return book;
   }
 
   private Shelve buildShelf(Long id) {

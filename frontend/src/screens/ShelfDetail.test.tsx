@@ -40,6 +40,84 @@ describe("ShelfDetail", () => {
     vi.mocked(api.POST).mockReset();
   });
 
+  it("[AC-025] lists books newest-first even when the server sends them out of order", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [
+        {
+          id: "bk_1",
+          title: "Older book",
+          author: "A. Writer",
+          isRead: false,
+          createdAt: "2026-01-01T00:00:00Z",
+        },
+        {
+          id: "bk_2",
+          title: "Newest book",
+          author: "B. Writer",
+          isRead: true,
+          createdAt: "2026-06-01T00:00:00Z",
+        },
+        {
+          id: "bk_3",
+          title: "Middle book",
+          author: "C. Writer",
+          isRead: false,
+          createdAt: "2026-03-01T00:00:00Z",
+        },
+      ],
+    );
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Newest book")).toBeInTheDocument();
+    });
+
+    const titles = screen
+      .getAllByRole("row")
+      .map((row) => row.textContent)
+      .filter((text) => text && /book/i.test(text));
+    const order = ["Newest book", "Middle book", "Older book"].map((title) =>
+      titles.findIndex((t) => t?.includes(title)),
+    );
+    expect(order[0]).toBeLessThan(order[1]);
+    expect(order[1]).toBeLessThan(order[2]);
+  });
+
+  it("[AC-025] shows each book's title, author and read/unread status", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [
+        { id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true },
+        { id: "bk_2", title: "Piranesi", author: "Susanna Clarke", isRead: false },
+      ],
+    );
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+
+    expect(screen.getByText("Samantha Harvey")).toBeInTheDocument();
+    expect(screen.getByText("Piranesi")).toBeInTheDocument();
+    expect(screen.getByText("Susanna Clarke")).toBeInTheDocument();
+    expect(screen.getByText("Read")).toBeInTheDocument();
+    expect(screen.getByText("Not read")).toBeInTheDocument();
+  });
+
+  it("[AC-026] shows an empty state indicating there are no books yet", async () => {
+    mockShelfAndBooks([{ id: "shl_7", name: "Currently reading" }], []);
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("This shelf is empty")).toBeInTheDocument();
+    });
+    expect(screen.getByText(/yet/i)).toBeInTheDocument();
+  });
+
   it("[AC-034] fetches the saved shelf and its books from the server on entry", async () => {
     mockShelfAndBooks(
       [{ id: "shl_7", name: "Currently reading" }],

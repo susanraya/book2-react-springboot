@@ -38,13 +38,27 @@ function formatTime(date) {
 }
 
 function normalizeBook(b) {
+  const rawCreatedAt = b.createdAt ?? b.created_at ?? null;
   return {
     id: String(b.id),
     title: b.title,
     author: b.author,
     is_read: Boolean(b.isRead ?? b.is_read),
-    added: formatDate(b.createdAt ?? b.created_at),
+    added: formatDate(rawCreatedAt),
+    _createdAt: rawCreatedAt,
   };
+}
+
+// AC-025: this shelf's books are shown newest-first. The server is asked to list them
+// that way already, but the screen sorts by the book's created date itself so the
+// order is correct on screen even if the list it receives is not.
+function sortNewestFirst(books) {
+  return [...books].sort((a, b) => {
+    const ta = a._createdAt ? new Date(a._createdAt).getTime() : NaN;
+    const tb = b._createdAt ? new Date(b._createdAt).getTime() : NaN;
+    if (Number.isNaN(ta) || Number.isNaN(tb)) return 0;
+    return tb - ta;
+  });
 }
 
 function normalizeShelf(s) {
@@ -87,7 +101,7 @@ export default function Screen() {
       });
       if (booksError) throw new Error("books request failed");
       const list = Array.isArray(booksData) ? booksData : [];
-      setBooks(list.map(normalizeBook));
+      setBooks(sortNewestFirst(list.map(normalizeBook)));
       setPhase("ready");
       setSynced(formatTime(new Date()));
     } catch {
