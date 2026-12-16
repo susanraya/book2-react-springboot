@@ -3,6 +3,17 @@
 > Maintained by QuorQ AI SDLC. Text between `sdlc:auto` markers is regenerated; anything outside them is yours and is kept.
 
 <!-- sdlc:auto:start releases -->
+## 73d2fd45aca5 — 2026-12-16
+
+**Commit:** `73d2fd4`
+
+**Delivered:**
+- US-009: View my shelves
+- US-010: Add a book to a shelf
+- US-011: View a shelf's books newest-first
+- US-012: Toggle a book read or not-read
+- US-013: Delete a book
+
 ## 62e9997f7f93 — 2026-12-16
 
 **Commit:** `62e9997`
