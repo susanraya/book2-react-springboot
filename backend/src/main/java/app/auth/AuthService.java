@@ -89,6 +89,17 @@ public class AuthService {
     return new SignOutResponse(true);
   }
 
+  /**
+   * Load a user fresh by id, rather than through a lazily-fetched association, so its fields (e.g.
+   * email) are populated even outside an open Hibernate session.
+   */
+  @Transactional(readOnly = true)
+  public User requireUserById(Long id) {
+    return userRepository
+        .findById(id)
+        .orElseThrow(() -> new ApiException(ErrorCode.SESSION_INVALID));
+  }
+
   private Session createSession(User user) {
     Session session = new Session();
     session.setToken(generateToken());

@@ -168,7 +168,7 @@ class Us003SignOutIT {
                     .header("Authorization", "Bearer " + token)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(shelfJson("Mystery")))
-            .andExpect(status().isOk())
+            .andExpect(status().isCreated())
             .andExpect(jsonPath("$.id").isNotEmpty())
             .andReturn();
 

@@ -47,7 +47,11 @@ public class ApiController {
   private User currentUser(HttpServletRequest request) {
     Session session =
         (Session) request.getAttribute(SessionAuthenticationFilter.CURRENT_SESSION_ATTRIBUTE);
-    return session.getUser();
+    // The session's user is a lazy proxy resolved outside any open Hibernate session
+    // (spring.jpa.open-in-view=false); navigating it here (e.g. for its email) would throw
+    // LazyInitializationException. Loading it fresh by id - which a Hibernate proxy always
+    // knows without hitting the database - returns a fully initialized entity instead.
+    return authService.requireUserById(session.getUser().getId());
   }
 
   private Long parseShelfId(String shelfId) {
@@ -95,8 +99,9 @@ public class ApiController {
       operationId = "get_me",
       summary = "Return the current signed-in user; used by the SPA to gate private views.")
   @GetMapping("/me")
-  public Map<String, String> getMe() {
-    return Stubs.notImplemented("GET /me");
+  public MeResponse getMe(HttpServletRequest request) {
+    User user = currentUser(request);
+    return new MeResponse(String.valueOf(user.getId()), user.getEmail());
   }
 
   /** List the signed-in user's own shelves. */

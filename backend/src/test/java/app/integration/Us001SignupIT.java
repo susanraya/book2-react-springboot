@@ -42,9 +42,10 @@ class Us001SignupIT {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(signupJson(email, pw)))
             .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.sessionToken").exists())
             .andReturn();
 
-    String token = JsonPath.read(signupResult.getResponse().getContentAsString(), "$.token");
+    String token = JsonPath.read(signupResult.getResponse().getContentAsString(), "$.sessionToken");
 
     mockMvc
         .perform(get("/me").header("Authorization", "Bearer " + token))
