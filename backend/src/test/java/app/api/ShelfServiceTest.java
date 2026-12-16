@@ -311,6 +311,95 @@ class ShelfServiceTest {
     verify(bookRepository).delete(book);
   }
 
+  @Test
+  void testAc031RejectsRenamingAShelfOwnedByAnotherUser() {
+    when(shelveRepository.findByIdAndUser(800L, owner)).thenReturn(java.util.Optional.empty());
+
+    assertThatThrownBy(
+            () -> shelfService.renameShelf(owner, 800L, new ShelfRequest("Bob's Takeover")))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
+
+    verify(shelveRepository, never()).save(any(Shelve.class));
+  }
+
+  @Test
+  void testAc031RejectsDeletingAShelfOwnedByAnotherUser() {
+    when(shelveRepository.findByIdAndUser(801L, owner)).thenReturn(java.util.Optional.empty());
+
+    assertThatThrownBy(() -> shelfService.deleteShelf(owner, 801L))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
+
+    verify(bookRepository, never()).deleteByShelf(any());
+    verify(shelveRepository, never()).delete(any());
+  }
+
+  @Test
+  void testAc031RejectsViewingBooksOnAShelfOwnedByAnotherUser() {
+    when(shelveRepository.findByIdAndUser(802L, owner)).thenReturn(java.util.Optional.empty());
+
+    assertThatThrownBy(() -> shelfService.listBooks(owner, 802L))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
+
+    verify(bookRepository, never()).findByShelfOrderByCreatedAtDesc(any());
+  }
+
+  @Test
+  void testAc032RejectsTogglingABookOwnedByAnotherUser() {
+    when(bookRepository.findByIdAndUser(900L, owner)).thenReturn(java.util.Optional.empty());
+
+    assertThatThrownBy(
+            () -> shelfService.updateBookReadStatus(owner, 900L, new BookUpdateRequest(null)))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
+
+    verify(bookRepository, never()).save(any(Book.class));
+  }
+
+  @Test
+  void testAc032RejectsDeletingABookOwnedByAnotherUser() {
+    when(bookRepository.findByIdAndUser(901L, owner)).thenReturn(java.util.Optional.empty());
+
+    assertThatThrownBy(() -> shelfService.deleteBook(owner, 901L))
+        .isInstanceOf(ApiException.class)
+        .extracting(ex -> ((ApiException) ex).getCode())
+        .isEqualTo(ErrorCode.NOT_FOUND);
+
+    verify(bookRepository, never()).delete(any(Book.class));
+  }
+
+  @Test
+  void testAc033ListsOnlyTheSignedInUsersOwnShelves() {
+    Shelve mine = buildShelf(1000L);
+    mine.setName("My Shelf");
+    when(shelveRepository.findByUserOrderByCreatedAtDesc(owner)).thenReturn(List.of(mine));
+
+    List<ShelfResponse> response = shelfService.listShelves(owner);
+
+    assertThat(response).hasSize(1);
+    assertThat(response.get(0).name()).isEqualTo("My Shelf");
+    verify(shelveRepository).findByUserOrderByCreatedAtDesc(owner);
+  }
+
+  @Test
+  void testAc033ListsOnlyBooksOnTheSignedInUsersOwnShelf() {
+    Shelve shelf = buildShelf(1001L);
+    when(shelveRepository.findByIdAndUser(1001L, owner)).thenReturn(java.util.Optional.of(shelf));
+    Book mine = buildBook(2000L, shelf, "Pride and Prejudice", "Jane Austen", false);
+    when(bookRepository.findByShelfOrderByCreatedAtDesc(shelf)).thenReturn(List.of(mine));
+
+    List<BookResponse> response = shelfService.listBooks(owner, 1001L);
+
+    assertThat(response).hasSize(1);
+    assertThat(response.get(0).title()).isEqualTo("Pride and Prejudice");
+  }
+
   private Book buildBook(Long id, Shelve shelf, String title, String author, boolean read) {
     Book book = new Book();
     book.setId(id);

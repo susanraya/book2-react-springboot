@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -414,6 +414,33 @@ describe("ShelfDetail", () => {
     });
     expect(screen.getByText("Piranesi")).toBeInTheDocument();
     expect(screen.getByText("“Orbital” was deleted from Currently reading.")).toBeInTheDocument();
+  });
+
+  it("[AC-030] offers only a read-status toggle and delete for a book, no edit of title or author", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [{ id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true }],
+    );
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+
+    const bookRow = screen.getByText("Orbital").closest("tr");
+    expect(bookRow).not.toBeNull();
+    const rowButtons = within(bookRow).getAllByRole("button");
+    expect(rowButtons.map((b) => b.getAttribute("aria-label") || b.textContent)).toEqual([
+      "Mark not read",
+      "Delete Orbital",
+    ]);
+
+    // No control anywhere lets the title or author be edited: only the two
+    // "Add a book" textboxes exist, and there is no Edit action or input in the row.
+    expect(within(bookRow).queryByRole("button", { name: /edit/i })).not.toBeInTheDocument();
+    expect(within(bookRow).queryAllByRole("textbox")).toHaveLength(0);
+    expect(screen.getAllByRole("textbox")).toHaveLength(2); // only Title and Author of the add form
   });
 
   it("[AC-029] keeps the book on the shelf when the server cannot delete it", async () => {
