@@ -7,7 +7,9 @@ public enum ErrorCode {
   EMAIL_ALREADY_REGISTERED(HttpStatus.CONFLICT, "This email is already registered."),
   VALIDATION_REQUIRED_FIELDS(HttpStatus.BAD_REQUEST, "Email and password are both required."),
   INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Invalid email or password."),
-  SESSION_INVALID(HttpStatus.UNAUTHORIZED, "You must be signed in.");
+  SESSION_INVALID(HttpStatus.UNAUTHORIZED, "You must be signed in."),
+  NOT_FOUND(HttpStatus.NOT_FOUND, "Not found."),
+  SHELF_FULL(HttpStatus.CONFLICT, "This shelf is full.");
 
   private final HttpStatus status;
   private final String message;

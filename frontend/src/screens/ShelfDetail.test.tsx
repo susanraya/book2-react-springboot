@@ -114,4 +114,30 @@ describe("ShelfDetail", () => {
       expect(screen.getByText("Orbital")).toBeInTheDocument();
     });
   });
+
+  it("[AC-037] exposes no per-user UI control for the shelf's book limit", async () => {
+    mockShelfAndBooks(
+      [{ id: "shl_7", name: "Currently reading" }],
+      [{ id: "bk_1", title: "Orbital", author: "Samantha Harvey", isRead: true }],
+    );
+
+    renderScreen();
+
+    await waitFor(() => {
+      expect(screen.getByText("Orbital")).toBeInTheDocument();
+    });
+
+    // The limit is shown as server-enforced text, never as a setting the user can change.
+    expect(screen.queryAllByRole("spinbutton")).toHaveLength(0);
+    expect(screen.queryByLabelText(/capacity|limit/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: /capacity|limit|max.*books/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("spinbutton", { name: /capacity|limit/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("textbox")).toHaveLength(2); // only Title and Author
+    const footerText = Array.from(document.querySelectorAll("footer p")).map((p) => p.textContent);
+    expect(footerText.some((t) => t?.includes("The limit is set on the server, not per"))).toBe(
+      true,
+    );
+  });
 });

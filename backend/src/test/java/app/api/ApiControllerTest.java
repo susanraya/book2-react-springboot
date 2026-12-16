@@ -19,13 +19,14 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class ApiControllerTest {
 
   @Mock private AuthService authService;
+  @Mock private ShelfService shelfService;
   @Mock private HttpServletRequest request;
 
   private ApiController apiController;
 
   @BeforeEach
   void setUp() {
-    apiController = new ApiController(authService);
+    apiController = new ApiController(authService, shelfService);
   }
 
   @Test

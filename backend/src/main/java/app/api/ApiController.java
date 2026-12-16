@@ -5,6 +5,7 @@ import app.auth.AuthService;
 import app.auth.dto.SignInRequest;
 import app.auth.dto.SignInResponse;
 import app.model.Session;
+import app.model.User;
 import app.security.SessionAuthenticationFilter;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -12,13 +13,16 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -33,9 +37,25 @@ import org.springframework.web.bind.annotation.RestController;
 public class ApiController {
 
   private final AuthService authService;
+  private final ShelfService shelfService;
 
-  public ApiController(AuthService authService) {
+  public ApiController(AuthService authService, ShelfService shelfService) {
     this.authService = authService;
+    this.shelfService = shelfService;
+  }
+
+  private User currentUser(HttpServletRequest request) {
+    Session session =
+        (Session) request.getAttribute(SessionAuthenticationFilter.CURRENT_SESSION_ATTRIBUTE);
+    return session.getUser();
+  }
+
+  private Long parseShelfId(String shelfId) {
+    try {
+      return Long.valueOf(shelfId);
+    } catch (NumberFormatException e) {
+      throw new ApiException(ErrorCode.NOT_FOUND);
+    }
   }
 
   /** Verify credentials and start a server-side session; generic message on mismatch. */
@@ -82,17 +102,23 @@ public class ApiController {
   /** List the signed-in user's own shelves. */
   @Operation(operationId = "get_shelves", summary = "List the signed-in user's own shelves.")
   @GetMapping("/shelves")
-  public Map<String, String> getShelves() {
-    return Stubs.notImplemented("GET /shelves");
+  public List<ShelfResponse> getShelves(HttpServletRequest request) {
+    return shelfService.listShelves(currentUser(request));
   }
 
   /** Create a shelf (name required, max 100 chars, unique per user). */
   @Operation(
       operationId = "post_shelves",
       summary = "Create a shelf (name required, max 100 chars, unique per user).")
+  @ApiResponse(
+      responseCode = "400",
+      description = "Name is required or too long.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
   @PostMapping("/shelves")
-  public Map<String, String> postShelves() {
-    return Stubs.notImplemented("POST /shelves");
+  @ResponseStatus(HttpStatus.CREATED)
+  public ShelfResponse postShelves(
+      HttpServletRequest request, @Valid @RequestBody ShelfRequest body) {
+    return shelfService.createShelf(currentUser(request), body);
   }
 
   /** Rename an owned shelf under the same rules as creation. */
@@ -117,18 +143,39 @@ public class ApiController {
   @Operation(
       operationId = "get_shelves_by_shelfid_books",
       summary = "List books on an owned shelf newest-first with title, author, read status.")
+  @ApiResponse(
+      responseCode = "404",
+      description = "The shelf does not exist or is not owned by the signed-in user.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
   @GetMapping("/shelves/{shelfId}/books")
-  public Map<String, String> getShelvesByShelfidBooks(@PathVariable("shelfId") String shelfId) {
-    return Stubs.notImplemented("GET /shelves/{shelfId}/books");
+  public List<BookResponse> getShelvesByShelfidBooks(
+      HttpServletRequest request, @PathVariable("shelfId") String shelfId) {
+    return shelfService.listBooks(currentUser(request), parseShelfId(shelfId));
   }
 
   /** Add a book (title and author required) to an owned shelf; blocked when full. */
   @Operation(
       operationId = "post_shelves_by_shelfid_books",
       summary = "Add a book (title and author required) to an owned shelf; blocked when full.")
+  @ApiResponse(
+      responseCode = "400",
+      description = "Title and author are both required.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
+  @ApiResponse(
+      responseCode = "404",
+      description = "The shelf does not exist or is not owned by the signed-in user.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
+  @ApiResponse(
+      responseCode = "409",
+      description = "The shelf already holds the configured maximum number of books.",
+      content = @Content(schema = @Schema(implementation = ApiError.class)))
   @PostMapping("/shelves/{shelfId}/books")
-  public Map<String, String> postShelvesByShelfidBooks(@PathVariable("shelfId") String shelfId) {
-    return Stubs.notImplemented("POST /shelves/{shelfId}/books");
+  @ResponseStatus(HttpStatus.CREATED)
+  public BookResponse postShelvesByShelfidBooks(
+      HttpServletRequest request,
+      @PathVariable("shelfId") String shelfId,
+      @Valid @RequestBody BookRequest body) {
+    return shelfService.addBook(currentUser(request), parseShelfId(shelfId), body);
   }
 
   /** Toggle an owned book's read status (title and author are immutable). */

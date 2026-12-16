@@ -62,4 +62,13 @@ public class Shelve {
   public void setCreatedAt(LocalDateTime createdAt) {
     this.createdAt = createdAt;
   }
+
+  /**
+   * Whether this shelf can hold one more book (NFR-007): the per-shelf limit is a server
+   * configuration value, defaulting to 50, enforced here regardless of where it is called from, so
+   * no per-user UI control is possible.
+   */
+  public boolean canAcceptAnotherBook(long currentBookCount, int maxBooksPerShelf) {
+    return currentBookCount < maxBooksPerShelf;
+  }
 }
